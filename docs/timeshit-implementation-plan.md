@@ -135,7 +135,7 @@ Permit public and private repositories granted by GitHub and selected by the use
 - Deduplicate on `(repositoryId, fullSha)`. The same SHA in different repositories counts once per repository. Rebase/cherry-pick commits with different SHAs remain separate; do not infer equivalent work from matching messages.
 - Use a documented date range and an intensity scale whose thresholds are derived from the displayed data or are explicitly fixed and documented.
 - Show a keyboard-accessible day control with date and count text; do not rely on color alone.
-- Label the view as an all-branches activity view. Its counts may differ from GitHub's contribution graph, which follows GitHub's own contribution rules.
+- Label the view with the selected activity scope: all branches by default, or one exact branch shared across tracked repositories. Its counts may differ from GitHub's contribution graph, which follows GitHub's own contribution rules.
 
 ### All-branch collection and completeness
 
@@ -360,7 +360,7 @@ The repository-selection, timezone, original-content language, single-PAT scope 
 
 The concrete activity schemas, continuation contract, initial limits, local SQLite evidence and heatmap decision are in the [activity contract](timeshit-activity-contract.md). Enforced collector bounds are implemented; measure real workload behavior before claiming release readiness. Escalate a product change only if evidence requires broader scope, such as multiple resource owners, a different credential model, persistent activity indexing, or an external Timeshit backend.
 
-Approved scope covers repository/branch/commit/file browsing plus all-branch activity, daily digest and heatmap. Current code implements browsing, shared activity contracts, server collection and guarded HTTP operations; client collection controls, daily digest/copy and heatmap are implemented; current acceptance and remaining release checks are recorded in the [verification report](timeshit-verification-report.md). Creating/deleting repositories, modifying files, GitHub writes, AI summaries, local unpushed commits and guaranteed recovery of unreachable history are outside scope.
+Approved scope covers repository/branch/commit/file browsing plus all-branch activity by default, with an optional exact branch name applied across tracked repositories, daily digest and heatmap. Current code implements browsing, shared activity contracts, server collection and guarded HTTP operations; client collection controls, daily digest/copy and heatmap are implemented; current acceptance and remaining release checks are recorded in the [verification report](timeshit-verification-report.md). Creating/deleting repositories, modifying files, GitHub writes, AI summaries, local unpushed commits and guaranteed recovery of unreachable history are outside scope.
 
 ## 15. Official references
 
@@ -384,7 +384,7 @@ History default branch preferences, calendar controls and full-width Timeshit la
 
 The GraphQL `Commit.history` date arguments were evaluated as a possible way to reduce traversal for short date ranges. GitHub's reference describes `since` and `until` as time bounds but does not promise that they select commits by `authoredDate`; JCore's day grouping is explicitly based on `authoredAt`. The collector therefore omits those arguments and continues paging the authenticated author's history for each captured branch head, then filters and deduplicates locally. This preserves the approved date semantics but does not claim a shorter date range will reduce GitHub history pages.
 
-The GraphQL switch itself has not been shown to improve elapsed time over the prior REST author-filtered traversal. Treat it as an implementation candidate pending a live configured-PAT comparison of coverage, API cost and timings. Any future optimization must preserve every tracked repository/current branch scope, captured-head coverage, full SHA deduplication and author-date grouping. A persistent commit index could avoid repeat work, but it would retain repository commit data and require a separate retention, invalidation and force-push policy; it is outside the current approval.
+The GraphQL switch itself has not been shown to improve elapsed time over the prior REST author-filtered traversal. Treat it as an implementation candidate pending a live configured-PAT comparison of coverage, API cost and timings. Any future optimization must preserve the selected tracked repository/branch scope, captured-head coverage, full SHA deduplication and author-date grouping. Selecting one branch avoids discovering and traversing other branch heads; remaining work still depends on that branch's matching-author history. A persistent commit index could avoid repeat work, but it would retain repository commit data and require a separate retention, invalidation and force-push policy; it is outside the current approval.
 
 ### October 14 complete baseline
 

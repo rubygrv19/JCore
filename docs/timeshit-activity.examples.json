@@ -7,7 +7,8 @@
       "startDate": "2026-10-12",
       "endDate": "2026-10-12",
       "timeZone": "Asia/Jakarta"
-    }
+    },
+    "branchName": null
   },
   "resume": {
     "continuation": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -15,7 +16,7 @@
   },
   "snapshots": {
     "partial": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 1,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -29,6 +30,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "partial",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -70,7 +72,7 @@
       ]
     },
     "complete": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 2,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -84,6 +86,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "complete",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -123,7 +126,7 @@
       ]
     },
     "completeEmpty": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 2,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -137,6 +140,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "complete",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -160,7 +164,7 @@
       "items": []
     },
     "rateLimited": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 1,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -174,6 +178,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "partial",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -215,7 +220,7 @@
       ]
     },
     "failedRepository": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 1,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -229,6 +234,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "partial",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -270,7 +276,7 @@
       ]
     },
     "capacityLimited": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 1,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -284,6 +290,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "partial",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -325,7 +332,7 @@
       ]
     },
     "unfinishedDiscovery": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "1.1",
       "collectionId": "33333333-3333-4333-8333-333333333333",
       "revision": 1,
       "generation": "11111111-1111-4111-8111-111111111111",
@@ -339,6 +346,7 @@
         "endDate": "2026-10-12",
         "timeZone": "Asia/Jakarta"
       },
+      "branchName": null,
       "status": "partial",
       "startedAt": "2026-10-13T00:00:00Z",
       "updatedAt": "2026-10-13T00:00:05Z",
@@ -359,6 +367,46 @@
           "branchesCompleted": 0,
           "commitsScanned": 0,
           "failure": null
+        }
+      ],
+      "items": []
+    },
+    "branchNotFound": {
+      "schemaVersion": "1.1",
+      "collectionId": "33333333-3333-4333-8333-333333333333",
+      "revision": 2,
+      "generation": "11111111-1111-4111-8111-111111111111",
+      "selectionRevision": "22222222-2222-4222-8222-222222222222",
+      "account": {
+        "id": 7,
+        "login": "example-user"
+      },
+      "range": {
+        "startDate": "2026-10-12",
+        "endDate": "2026-10-12",
+        "timeZone": "Asia/Jakarta"
+      },
+      "branchName": "development",
+      "status": "partial",
+      "startedAt": "2026-10-13T00:00:00Z",
+      "updatedAt": "2026-10-13T00:00:05Z",
+      "expiresAt": "2026-10-13T00:30:00Z",
+      "continuation": null,
+      "retryAfterSeconds": null,
+      "partialReasons": [
+        "branch-not-found"
+      ],
+      "coverage": [
+        {
+          "repositoryId": 123,
+          "owner": "example",
+          "name": "demo",
+          "status": "failed",
+          "branchDiscoveryComplete": true,
+          "branchesDiscovered": 0,
+          "branchesCompleted": 0,
+          "commitsScanned": 0,
+          "failure": "branch-not-found"
         }
       ],
       "items": []

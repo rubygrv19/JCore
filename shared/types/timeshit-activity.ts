@@ -11,7 +11,7 @@ export interface TimeshitActivityItem {
   commit: TimeshitCommits['commits'][number]
 }
 
-export type TimeshitActivityPartialReason = 'work-budget' | 'rate-limited' | 'upstream-error' | 'repository-unavailable' | 'capacity-limit'
+export type TimeshitActivityPartialReason = 'work-budget' | 'rate-limited' | 'upstream-error' | 'repository-unavailable' | 'branch-not-found' | 'capacity-limit'
 
 export interface TimeshitActivityRepositoryCoverage {
   repositoryId: number
@@ -22,17 +22,18 @@ export interface TimeshitActivityRepositoryCoverage {
   branchesDiscovered: number
   branchesCompleted: number
   commitsScanned: number
-  failure: 'not-verified' | 'restricted' | 'conflict' | 'unavailable' | 'invalid-upstream' | null
+  failure: 'not-verified' | 'restricted' | 'conflict' | 'unavailable' | 'invalid-upstream' | 'branch-not-found' | null
 }
 
 export interface TimeshitActivitySnapshot {
-  schemaVersion: '1.0'
+  schemaVersion: '1.1'
   collectionId: string
   revision: number
   generation: string
   selectionRevision: string
   account: { id: number, login: string }
   range: TimeshitActivityRange
+  branchName: string | null
   status: 'partial' | 'complete'
   startedAt: string
   updatedAt: string
@@ -48,6 +49,7 @@ export interface TimeshitActivityStartInput {
   expectedGeneration: string
   expectedSelectionRevision: string
   range: TimeshitActivityRange
+  branchName: string | null
 }
 
 export interface TimeshitActivityContinueInput {

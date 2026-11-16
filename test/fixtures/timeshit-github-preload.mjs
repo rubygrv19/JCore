@@ -17,6 +17,7 @@ globalThis.fetch = async (input, init) => {
   if (url.pathname === '/user') return json(account)
   if (url.pathname === '/user/repos') return json([repo])
   if (url.pathname === '/repos/example/acceptance') return json(repo)
+  if (url.pathname === '/repos/example/acceptance/branches/development') return json({ name: 'development', protected: false, commit: { sha } })
   if (url.pathname === '/repos/example/acceptance/branches') return json([{ name: 'development', protected: false, commit: { sha } }])
   if (url.pathname === '/graphql') {
     const { variables } = JSON.parse(init.body)

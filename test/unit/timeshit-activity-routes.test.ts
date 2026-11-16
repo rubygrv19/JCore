@@ -28,7 +28,7 @@ beforeEach(() => {
   let context = repositoryContext(db, key)
   updateTrackedRepository(db, key, { expectedGeneration: context.generation, expectedSelectionRevision: context.selectionRevision, repositoryId: 123, action: 'track', page: 1 }, { id: 123, owner: 'example', name: 'project', description: null, private: true, archived: false, defaultBranch: 'main', access: 'not-checked', checkedAt: null })
   context = repositoryContext(db, key)
-  input = { expectedGeneration: context.generation, expectedSelectionRevision: context.selectionRevision, range: { startDate: '2026-10-13', endDate: '2026-10-13', timeZone: 'Asia/Jakarta' } }
+  input = { expectedGeneration: context.generation, expectedSelectionRevision: context.selectionRevision, range: { startDate: '2026-10-13', endDate: '2026-10-13', timeZone: 'Asia/Jakarta' }, branchName: null }
   db.close()
   upstream.mockReset().mockResolvedValue({ id: 7, node_id: 'MDQ6VXNlcjc=', login: 'verified-user' })
   graphql.mockReset()
@@ -60,6 +60,7 @@ describe('Timeshit activity API boundaries', () => {
     expect((await call('start', input, { 'Sec-Fetch-Site': 'cross-site' })).status).toBe(400)
     expect((await call('start', input, {}, '?continuation=secret')).status).toBe(400)
     expect((await call('start', { ...input, author: 'other' })).status).toBe(400)
+    expect((await call('start', { ...input, branchName: '*' })).status).toBe(400)
     expect((await call('start', { padding: 'x'.repeat(5000) })).status).toBe(413)
     expect((await call('start', { ...input, range: { ...input.range, endDate: '2026-10-32' } })).status).toBe(400)
     expect((await call('resume', { continuation: 'bad', expectedRevision: 1 })).status).toBe(400)

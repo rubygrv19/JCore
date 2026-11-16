@@ -25,6 +25,13 @@ describe('Timeshit daily digest', () => {
     expect(output).not.toContain(snapshot.generation)
     expect(output).not.toContain(snapshot.selectionRevision)
   })
+  it('copies the selected branch scope instead of claiming all branches', () => {
+    const snapshot = fixture()
+    snapshot.branchName = 'development'
+    const output = formatTimeshitDigest(snapshot, '2026-10-12', 'plain')
+    expect(output).toContain('Scope: branch development; 1 tracked repositories')
+    expect(output).not.toContain('all observed remote branches')
+  })
   it('uses a longer Markdown fence so upstream markup cannot escape its literal block', () => {
     const snapshot = fixture()
     snapshot.items[0]!.commit.message = '# heading\n```\n<img src=x>\n`````\n[link](javascript:bad)'

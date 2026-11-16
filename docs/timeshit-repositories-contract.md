@@ -56,7 +56,7 @@ At most **200 repositories** can be selected. This is an initial JCore request/U
 
 ## UI and verification
 
-The Timeshit page uses Nuxt UI UCard, UTable, UButton, UInput, USelect, UBadge, UAlert and UPagination with the existing Inter/monochrome Swiss design and default card padding. Tables contain horizontal overflow on small screens. Search and visibility filter apply only to the current discovery page, explicitly labeled. Tracking saves immediately. Archived flags are source data, not a prohibition on tracking.
+The Timeshit page uses Nuxt UI UCard, UTable, UButton, UInput, USelect, UBadge, UAlert and UPagination with the existing Inter/monochrome Swiss design and default card padding. **Add repository** opens discovery in a full-screen Nuxt UI modal. **Refresh repositories** is inside that modal and reloads connection status, the tracked selection and the current discovery page. Search and visibility filter apply only to the current discovery page, explicitly labeled. Tracking saves immediately; after a successful selection update, the modal closes and the repository appears under **Tracked repositories**, where it is available to **Browse history**. History preference remains the shared default branch. Archived flags are source data, not a prohibition on tracking.
 
 Loading, disconnected/unconfigured, empty, safe error, unavailable, rate-limited and needs-recheck states are explicit. Failed discovery leaves tracked selection available for removal. Refresh reloads connection status and lists. Logout/navigation reset private repository Pinia state and ignore late responses. Another tab's connection changes are detected on refresh/mutation through generation checks; there is no live multi-tab broadcast.
 

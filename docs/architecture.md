@@ -109,7 +109,7 @@ See the [VPS contract](vps-response-contract.md) for exact metrics, semantics, t
 
 Keep each service's backend/client/state separate. Define its contract and trust boundary before making live calls. Use standard Nuxt directories and installed tooling. For code needed by client and server, prefer `shared/`; keep secrets, database access and OS commands in `server/`.
 
-A blank Base URL is not a universal “connect local” implementation for all services. VPS is explicitly wired to same-origin APIs. Timeshit Connection/PAT, repository and history reads use same-origin server APIs; all-branch activity endpoints are implemented, while client collection controls and daily digest/copy are implemented; heatmap is implemented; current acceptance and remaining release checks are recorded in the [verification report](timeshit-verification-report.md). Other services need agreed contracts first.
+A blank Base URL is not a universal “connect local” implementation for all services. VPS is explicitly wired to same-origin APIs. Timeshit Connection/PAT, repository and history reads use same-origin server APIs; activity collection supports all branches or one exact branch across tracked repositories, while client controls, daily digest/copy and heatmap are implemented; current acceptance and remaining release checks are recorded in the [verification report](timeshit-verification-report.md). Other services need agreed contracts first.
 
 Follow the [development change recipes](development.md), [design rules](../DESIGN.md) and [current boundaries](README.md#known-implementation-boundaries).
 

@@ -134,9 +134,17 @@ export function createTimeshitActivityCollector(deps: {
               work.metadataChecked = true
             }
             while (!coverage.branchDiscoveryComplete) {
-              const result = await request(`${path}/branches`, { per_page: 100, page: work.branchPage })
+              const branchPath = current.snapshot.branchName
+                ? `${path}/branches/${encodeURIComponent(current.snapshot.branchName)}`
+                : `${path}/branches`
+              const result = await request(branchPath, current.snapshot.branchName ? undefined : { per_page: 100, page: work.branchPage })
               if (result.budget) break
-              const branches = parseGithubBranches(result.value)
+              const branches = current.snapshot.branchName
+                ? parseGithubBranches([result.value])
+                : parseGithubBranches(result.value)
+              if (current.snapshot.branchName && branches[0]?.name !== current.snapshot.branchName) {
+                throw timeshitError('INVALID_UPSTREAM', 502, 'GitHub returned a different branch than requested.')
+              }
               const newBranches = branches.filter(branch => !work.branches.some(existing => existing.name === branch.name))
               if (branches.length > 0 && newBranches.length === 0) throw timeshitError('INVALID_UPSTREAM', 502, 'GitHub branch pagination made no progress. Start a new collection.')
               if (current.snapshot.coverage.reduce((sum, item) => sum + item.branchesDiscovered, 0) + newBranches.length > 2000) {
@@ -214,9 +222,10 @@ export function createTimeshitActivityCollector(deps: {
             if (coverage.status !== 'complete' || current.capacity) break
           } catch (error) {
             const code = (error as { data?: { code?: string } }).data?.code
-            if (['GITHUB_RESTRICTED', 'GITHUB_CONFLICT', 'INVALID_UPSTREAM'].includes(code ?? '')) {
+            if (['GITHUB_RESTRICTED', 'GITHUB_BRANCH_NOT_FOUND', 'GITHUB_CONFLICT', 'INVALID_UPSTREAM'].includes(code ?? '')) {
               coverage.status = 'failed'
-              coverage.failure = code === 'GITHUB_RESTRICTED' ? 'restricted' : code === 'GITHUB_CONFLICT' ? 'conflict' : 'invalid-upstream'
+              coverage.failure = code === 'GITHUB_RESTRICTED' ? 'restricted' : code === 'GITHUB_BRANCH_NOT_FOUND' ? 'branch-not-found' : code === 'GITHUB_CONFLICT' ? 'conflict' : 'invalid-upstream'
+              if (code === 'GITHUB_BRANCH_NOT_FOUND') coverage.branchDiscoveryComplete = true
             } else throw error
           }
         }
@@ -243,6 +252,7 @@ export function createTimeshitActivityCollector(deps: {
     snapshot.retryAfterSeconds = snapshot.continuation ? retryAfter : null
     snapshot.partialReasons = []
     if (snapshot.coverage.some(repo => repo.failure === 'not-verified' || repo.failure === 'restricted')) snapshot.partialReasons.push('repository-unavailable')
+    if (snapshot.coverage.some(repo => repo.failure === 'branch-not-found')) snapshot.partialReasons.push('branch-not-found')
     if (transientFailure || snapshot.coverage.some(repo => ['conflict', 'unavailable', 'invalid-upstream'].includes(repo.failure ?? ''))) snapshot.partialReasons.push('upstream-error')
     if (current.capacity) snapshot.partialReasons.push('capacity-limit')
     else if (snapshot.continuation) snapshot.partialReasons.push(retryAfter ? 'rate-limited' : 'work-budget')
@@ -270,13 +280,14 @@ export function createTimeshitActivityCollector(deps: {
         const startedAt = now()
         const capability = randomBytes(32).toString('hex')
         const range: TimeshitActivityRange = { ...input.range }
+        const branchName = input.branchName?.trim() || null
         job = {
           capability, identityChecked: false, authorNodeId: null, requests: 0, capacity: false,
           work: scope.repositories.map(repository => ({ repository: { id: repository.id, owner: repository.owner, name: repository.name }, metadataChecked: false, branchPage: 1, branches: [], heads: [], historyBatchSize: 4 })),
           snapshot: {
-            schemaVersion: '1.0', collectionId: randomUUID(), revision: 0,
+            schemaVersion: '1.1', collectionId: randomUUID(), revision: 0,
             generation: scope.generation, selectionRevision: scope.selectionRevision,
-            account: { id: scope.accountId, login: scope.accountLogin }, range, status: 'partial',
+            account: { id: scope.accountId, login: scope.accountLogin }, range, branchName, status: 'partial',
             startedAt: new Date(startedAt).toISOString(), updatedAt: new Date(startedAt).toISOString(), expiresAt: new Date(startedAt + 30 * 60 * 1000).toISOString(),
             continuation: capability, retryAfterSeconds: null, partialReasons: [], items: [],
             coverage: scope.repositories.map(repo => ({ repositoryId: repo.id, owner: repo.owner, name: repo.name, status: repo.access === 'readable' ? 'pending' : 'failed', failure: repo.access === 'readable' ? null : 'not-verified', branchDiscoveryComplete: false, branchesDiscovered: 0, branchesCompleted: 0, commitsScanned: 0 }))

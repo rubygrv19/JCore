@@ -13,12 +13,18 @@ const history = useTimeshitHistoryStore()
 const activity = useTimeshitActivityStore()
 const startDate = ref('')
 const endDate = ref('')
+const activityBranchName = ref('')
 const digestDay = ref('')
 const startOpen = ref(false)
 const endOpen = ref(false)
 const digestOpen = ref(false)
+const changesModalOpen = ref(false)
+const discoverModalOpen = ref(false)
 const branchDraft = ref('development')
 const branchSaved = ref(false)
+watch(() => history.repository, (repository) => {
+  if (!repository) changesModalOpen.value = false
+})
 watch(() => history.preferredBranch, (value) => {
   branchDraft.value = value
 })
@@ -47,6 +53,8 @@ const digestPage = ref(1)
 const heatmapPage = ref(1)
 const heatmapDays = computed(() => activity.snapshot ? timeshitHeatmapDays(activity.snapshot) : [])
 const heatmapRows = computed(() => heatmapDays.value.slice((heatmapPage.value - 1) * 14, heatmapPage.value * 14))
+const activityPartialReasons = computed(() => (activity.snapshot?.partialReasons ?? [])
+  .map(reason => reason === 'branch-not-found' ? 'selected branch not found' : reason).join(', ') || 'none')
 const heatmapColumns: TableColumn<TimeshitHeatmapDay>[] = [
   { accessorKey: 'date', header: 'Author date · Asia/Jakarta' },
   { accessorKey: 'observedCount', header: 'Commits' },
@@ -77,7 +85,20 @@ watch([digestDay, () => activity.snapshot], () => {
 })
 async function collectActivity() {
   copyNotice.value = ''
-  await activity.start({ startDate: startDate.value, endDate: endDate.value, timeZone: 'Asia/Jakarta' })
+  await activity.start({ startDate: startDate.value, endDate: endDate.value, timeZone: 'Asia/Jakarta' }, activityBranchName.value)
+}
+function preventChangesModalDismiss(event: Event) {
+  event.preventDefault()
+}
+async function viewChanges(sha: string) {
+  changesModalOpen.value = true
+  await history.selectCommit(sha)
+}
+async function trackRepository(repositoryId: number) {
+  await repos.change(repositoryId, 'track')
+  if (!repos.error && repos.tracked?.repositories.some(repository => repository.id === repositoryId)) {
+    discoverModalOpen.value = false
+  }
 }
 async function copyDigest(format: 'plain' | 'markdown') {
   if (!activity.snapshot || copying.value) return
@@ -119,8 +140,28 @@ const commitColumns: TableColumn<TimeshitCommits['commits'][number]>[] = [
 const fileItems = computed(() => history.detail?.files.map((file, index) => ({
   ...file,
   value: `${index}-${file.filename}`,
-  label: `${file.filename} · ${file.status} · +${file.additions} / −${file.deletions}`
+  label: file.filename
 })) ?? [])
+function fileStatusClass(status: string) {
+  if (status === 'added') return 'border-[#1f883d]/40 bg-[#e6ffec] text-[#1a7f37] dark:border-[#238636] dark:bg-[#033a16] dark:text-[#aff5b4]'
+  if (status === 'removed') return 'border-[#ff8182]/40 bg-[#ffebe9] text-[#cf222e] dark:border-[#ff8182] dark:bg-[#67060c] dark:text-[#ff8182]'
+  if (status === 'renamed' || status === 'copied') return 'border-[#54aeff]/40 bg-[#ddf4ff] text-[#0550ae] dark:border-[#79c0ff] dark:bg-[#0a3069] dark:text-[#79c0ff]'
+  return 'border-default bg-elevated text-highlighted'
+}
+function diffLineKind(line: string) {
+  if (line.startsWith('+') && !line.startsWith('+++')) return 'addition'
+  if (line.startsWith('-') && !line.startsWith('---')) return 'deletion'
+  if (line.startsWith('@@')) return 'hunk'
+  return 'context'
+}
+function diffLineClass(line: string) {
+  const kind = diffLineKind(line)
+  if (kind === 'addition') return 'bg-[#e6ffec] text-[#1a7f37] dark:bg-[#033a16] dark:text-[#aff5b4]'
+  if (kind === 'deletion') return 'bg-[#ffebe9] text-[#cf222e] dark:bg-[#67060c] dark:text-[#ff8182]'
+  if (kind === 'hunk') return 'bg-[#ddf4ff] text-[#0550ae] dark:bg-[#0a3069] dark:text-[#79c0ff]'
+  if (line.startsWith('\\')) return 'text-muted italic'
+  return 'text-default'
+}
 const accessLabel = (value: TimeshitRepository['access']) => value === 'readable' ? 'Contents readable' : value === 'unavailable' ? 'Unavailable' : 'Needs verification'
 const formatDate = (value: string) => new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }).format(new Date(value))
 async function refresh(page = 1) {
@@ -187,16 +228,15 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
         <p class="text-sm">
           Connected as <strong>{{ connection.connection?.account?.login }}</strong>
         </p>
-        <UButton
-          icon="i-lucide-refresh-cw"
-          color="neutral"
-          variant="outline"
-          :loading="repos.loading"
-          :disabled="repos.busyId !== null"
-          @click="refresh(repos.discovery?.page ?? 1)"
-        >
-          Refresh repositories
-        </UButton>
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            icon="i-lucide-plus"
+            color="neutral"
+            @click="discoverModalOpen = true"
+          >
+            Add repository
+          </UButton>
+        </div>
       </div>
       <UAlert
         v-if="repos.error"
@@ -213,7 +253,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
               Activity collection
             </h2>
             <p class="mt-1 text-sm text-muted">
-              Only tracked repositories are collected, across all their observed remote branches. Dates use Asia/Jakarta.
+              Only tracked repositories are collected. Select all branches or one exact branch name for every repository.
             </p>
           </div>
           <UBadge
@@ -281,6 +321,20 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
               </template>
             </UPopover>
           </UFormField>
+          <UFormField
+            label="Branch across all repositories"
+            name="activity-branch"
+            description="Leave blank to scan all branches. Enter one exact name, such as development, to scan that branch in each tracked repository."
+            class="w-full sm:max-w-xs"
+          >
+            <UInput
+              v-model="activityBranchName"
+              placeholder="All branches"
+              :maxlength="255"
+              :disabled="activity.loading"
+              autocomplete="off"
+            />
+          </UFormField>
           <UButton
             type="submit"
             color="neutral"
@@ -308,7 +362,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
           </UButton>
         </form>
         <p class="mt-4 text-sm text-muted">
-          Select at most 366 days. Each collection checks tracked repositories and pages the account's commits across their captured branch histories. The selected date range is applied to each commit's author timestamp locally, so a shorter range does not reduce GitHub history pages. Collection runs in sequential, rate-limited batches only while this page is visible and replaces the previous result.
+          Select at most 366 days. A selected branch skips branch-list pagination and checks only that exact branch in each tracked repository; a missing branch is reported as failed coverage. The date range filters author timestamps locally, so a shorter range does not reduce history pages. Collection runs in sequential, rate-limited batches only while this page is visible and replaces the previous result.
         </p>
         <UAlert
           v-if="activity.error"
@@ -326,7 +380,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
             {{ activity.coverage.complete }} / {{ activity.coverage.total }} repositories complete · {{ activity.coverage.failed }} failed · {{ activity.coverage.branchesCompleted }} / {{ activity.coverage.branchesDiscovered }} discovered branches scanned
           </p>
           <p class="mt-2 text-xs text-muted">
-            Range {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }} · Asia/Jakarta · Updated {{ formatDate(activity.snapshot.updatedAt) }} · Expires {{ formatDate(activity.snapshot.expiresAt) }}
+            {{ activity.snapshot.branchName ? `Branch ${activity.snapshot.branchName}` : 'All observed remote branches' }} · Range {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }} · Asia/Jakarta · Updated {{ formatDate(activity.snapshot.updatedAt) }} · Expires {{ formatDate(activity.snapshot.expiresAt) }}
           </p>
           <UAlert
             v-if="activity.snapshot.status !== 'complete' || activity.stale"
@@ -334,7 +388,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
             color="neutral"
             variant="outline"
             :title="activity.stale ? 'Stale activity' : 'Partial activity'"
-            :description="`Counts are observed only; missing activity is unknown. Collection reasons: ${activity.snapshot.partialReasons.join(', ') || 'none'}.`"
+            :description="`Counts are observed only; missing activity is unknown. Collection reasons: ${activityPartialReasons}.`"
           />
           <ul class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <li
@@ -343,7 +397,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
               class="flex flex-wrap justify-between gap-2 border-b border-default py-2"
             >
               <span class="break-all">{{ repo.owner }}/{{ repo.name }}</span>
-              <span class="text-muted">{{ repo.status }}{{ repo.failure ? ` · ${repo.failure}` : '' }}</span>
+              <span class="text-muted">{{ repo.status }}{{ repo.failure ? ` · ${repo.failure === 'branch-not-found' ? 'branch not found' : repo.failure}` : '' }}</span>
             </li>
           </ul>
         </template>
@@ -364,7 +418,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
               Commit activity
             </h2>
             <p class="mt-1 text-sm text-muted">
-              All observed remote branches · Asia/Jakarta · {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }}
+              {{ activity.snapshot.branchName ? `Branch ${activity.snapshot.branchName} across tracked repositories` : 'All observed remote branches' }} · Asia/Jakarta · {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }}
             </p>
           </div>
           <UBadge
@@ -381,6 +435,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
           <TimeshitHeatmap
             :days="heatmapDays"
             :selected-day="digestDay"
+            :branch-name="activity.snapshot.branchName"
             @select-day="selectActivityDay"
           />
           <template #fallback>
@@ -562,7 +617,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
             History preference
           </h2>
           <p class="mt-1 text-sm text-muted">
-            Default branch for Browse history across all repositories. Saved on this server; does not change the all-branch collection scope.
+            Default branch for Browse history across all repositories. Saved on this server; it does not change the activity collection branch selection.
           </p>
           <form
             class="mt-4 flex flex-wrap items-end gap-3"
@@ -824,7 +879,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
               variant="outline"
               size="sm"
               :loading="history.requestedCommitSha === row.original.sha"
-              @click="history.selectCommit(row.original.sha)"
+              @click="viewChanges(row.original.sha)"
             >
               View changes
             </UButton>
@@ -846,194 +901,272 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
           </UButton>
         </div>
       </UCard>
-      <UCard v-if="history.detail || history.detailLoading">
-        <div class="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-default pb-4">
-          <div>
-            <p class="text-xs font-medium uppercase tracking-widest text-muted">
-              Commit changes
-            </p>
-            <h2 class="mt-1 max-w-4xl whitespace-pre-wrap break-words text-lg font-semibold">
-              {{ history.detail?.message ?? 'Loading commit details…' }}
-            </h2>
-            <p
-              v-if="history.detail"
-              class="mt-2 text-sm text-muted"
-            >
-              {{ history.detail.sha.slice(0, 7) }} · Authored {{ formatDate(history.detail.authoredAt) }} · Committed {{ formatDate(history.detail.committedAt) }}
-            </p>
-          </div>
-          <div
-            v-if="history.detail"
-            class="flex items-center gap-2 text-sm tabular-nums"
-          >
-            <span>+{{ history.detail.stats.additions }}</span><span class="text-muted">/</span><span>−{{ history.detail.stats.deletions }}</span>
-          </div>
-        </div>
-        <p
-          v-if="history.detailLoading"
-          class="py-3 text-sm text-muted"
-          role="status"
-        >
-          Loading changed files…
-        </p>
-        <template v-if="history.detail">
-          <p
-            v-if="history.detail.files.length === 0"
-            class="py-4 text-sm text-muted"
-          >
-            GitHub returned no changed-file entries for this commit.
-          </p>
-          <UAccordion
-            v-else
-            :items="fileItems"
-            type="multiple"
-            :ui="{ trigger: 'cursor-pointer', content: 'pb-4' }"
-          >
-            <template #content="{ item }">
-              <div class="space-y-3 px-4 pb-2">
-                <div class="flex flex-wrap items-center justify-between gap-3 text-xs text-muted">
-                  <span>{{ item.changes }} changed lines · {{ item.additions }} additions · {{ item.deletions }} deletions</span>
-                  <NuxtLink
-                    v-if="item.blobUrl"
-                    :to="item.blobUrl"
-                    target="_blank"
-                    rel="noreferrer"
-                    class="underline underline-offset-4"
-                  >
-                    Open file on GitHub
-                  </NuxtLink>
-                </div>
-                <p
-                  v-if="item.patchTruncated"
-                  class="text-xs text-muted"
-                >
-                  Patch preview is limited to 20,000 characters. Open the file on GitHub to view the full change.
-                </p>
-                <pre class="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words border border-default bg-elevated p-4 font-mono text-xs leading-5">{{ item.patch ?? 'GitHub did not include patch text for this file.' }}</pre>
-              </div>
-            </template>
-          </UAccordion>
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
-            <p class="text-xs text-muted">
-              Showing {{ history.detail.files.length }} changed files · Page {{ history.detail.filePage }} · Patch text may be unavailable for some files.
-            </p>
-            <UButton
-              v-if="history.detail.hasNextFiles"
-              color="neutral"
-              variant="outline"
-              :loading="history.detailLoading"
-              @click="history.loadMoreFiles()"
-            >
-              Load more files
-            </UButton>
-          </div>
+      <UModal
+        v-model:open="changesModalOpen"
+        title="Commit changes"
+        description="Review the selected commit's files and available patch previews."
+        fullscreen
+        :dismissible="true"
+        :content="{ onInteractOutside: preventChangesModalDismiss }"
+      >
+        <template #body>
           <UAlert
-            v-if="history.detail.filesTruncatedAtGitHubLimit"
-            class="mt-4"
+            v-if="history.error"
+            class="mb-4"
             color="neutral"
             variant="outline"
-            title="GitHub file listing limit reached"
-            description="GitHub limits commit detail responses to 3,000 changed files. Open the commit on GitHub to inspect the full change set."
-            :actions="[{ label: 'Open commit on GitHub', to: history.detail.htmlUrl, target: '_blank' }]"
+            title="Commit changes unavailable"
+            :description="history.error"
           />
-        </template>
-      </UCard>
-      <UCard>
-        <div class="mb-6 space-y-4">
-          <div>
-            <h2 class="text-lg font-semibold">
-              Discover repositories
-            </h2>
-            <p class="mt-1 text-sm text-muted">
-              Only repositories accessible to the connected PAT. Tracking checks repository identity and Contents access.
-            </p>
-          </div>
-          <div class="flex flex-col gap-3 sm:flex-row">
-            <UInput
-              v-model="search"
-              class="w-full sm:max-w-sm"
-              icon="i-lucide-search"
-              placeholder="Search this page"
-              aria-label="Search repository names on this page"
-            />
-            <USelect
-              v-model="filter"
-              :items="visibilityOptions"
-              class="w-full sm:w-44"
-              aria-label="Filter visibility on this page"
-            />
-          </div>
-        </div>
-        <UTable
-          :data="discoveryRows"
-          :columns="columns"
-          :loading="repos.loading"
-          empty="No repositories on this page match your filters."
-          :ui="{ base: 'w-full min-w-[760px]' }"
-        >
-          <template #name-cell="{ row }">
-            <span class="font-medium">{{ row.original.owner }}/{{ row.original.name }}</span>
-            <UBadge
-              v-if="row.original.archived"
-              class="ml-2"
-              color="neutral"
-              variant="outline"
-            >
-              Archived
-            </UBadge>
+          <div
+            v-if="history.detail || history.detailLoading"
+            class="min-w-0"
+          >
+            <div class="mb-5 flex flex-wrap items-start justify-between gap-4 border-b border-default pb-4">
+              <div class="min-w-0">
+                <h2 class="mt-1 whitespace-pre-wrap break-words text-lg font-semibold">
+                  {{ history.detail?.message ?? 'Loading commit details…' }}
+                </h2>
+                <p
+                  v-if="history.detail"
+                  class="mt-2 text-sm text-muted"
+                >
+                  {{ history.detail.sha.slice(0, 7) }} · Authored {{ formatDate(history.detail.authoredAt) }} · Committed {{ formatDate(history.detail.committedAt) }}
+                </p>
+              </div>
+              <div
+                v-if="history.detail"
+                class="flex shrink-0 items-center gap-2 text-sm tabular-nums"
+              >
+                <span class="font-semibold text-[#1a7f37] dark:text-[#aff5b4]">+{{ history.detail.stats.additions }}</span><span class="text-muted">/</span><span class="font-semibold text-[#cf222e] dark:text-[#ff8182]">−{{ history.detail.stats.deletions }}</span>
+              </div>
+            </div>
             <p
-              v-if="row.original.description"
-              class="mt-1 max-w-sm truncate text-xs text-muted"
+              v-if="history.detailLoading"
+              class="py-3 text-sm text-muted"
+              role="status"
             >
-              {{ row.original.description }}
+              Loading changed files…
             </p>
-          </template>
-          <template #private-cell="{ row }">
-            {{ row.original.private ? 'Private' : 'Public' }}
-          </template>
-          <template #defaultBranch-cell="{ row }">
-            {{ row.original.defaultBranch ?? 'Not provided' }}
-          </template>
-          <template #access-cell>
-            Not checked
-          </template>
-          <template #actions-cell="{ row }">
-            <UButton
-              color="neutral"
-              variant="outline"
-              size="sm"
-              :loading="repos.busyId === row.original.id"
-              :disabled="repos.loading || repos.busyId !== null"
-              @click="repos.change(row.original.id, 'track')"
-            >
-              {{ selected.has(row.original.id) ? 'Verify selection' : 'Track repository' }}
-            </UButton>
-          </template>
-        </UTable>
-        <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
-          <p class="text-xs text-muted">
-            Page {{ repos.discovery?.page ?? 1 }} · Up to 30 repositories · Search and filters apply to this page.
-          </p>
-          <div class="flex gap-2">
-            <UButton
-              color="neutral"
-              variant="outline"
-              :disabled="repos.loading || repos.busyId !== null || !repos.discovery || repos.discovery.page <= 1"
-              @click="refresh((repos.discovery?.page ?? 1) - 1)"
-            >
-              Previous
-            </UButton>
-            <UButton
-              color="neutral"
-              variant="outline"
-              :disabled="repos.loading || repos.busyId !== null || !repos.discovery?.hasNext"
-              @click="refresh((repos.discovery?.page ?? 1) + 1)"
-            >
-              Next
-            </UButton>
+            <template v-if="history.detail">
+              <p
+                v-if="history.detail.files.length === 0"
+                class="py-4 text-sm text-muted"
+              >
+                GitHub returned no changed-file entries for this commit.
+              </p>
+              <UAccordion
+                v-else
+                :items="fileItems"
+                type="multiple"
+                :ui="{ trigger: 'cursor-pointer', content: 'pb-4' }"
+              >
+                <template #default="{ item }">
+                  <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-left">
+                    <span
+                      v-if="item.previousFilename"
+                      class="break-all font-mono text-xs text-muted"
+                    >
+                      {{ item.previousFilename }} <span aria-hidden="true">→</span>
+                    </span>
+                    <span class="break-all font-mono text-sm font-medium text-highlighted">{{ item.filename }}</span>
+                    <UBadge
+                      size="xs"
+                      variant="subtle"
+                      class="shrink-0 border font-semibold uppercase tracking-wide"
+                      :class="fileStatusClass(item.status)"
+                    >
+                      {{ item.status }}
+                    </UBadge>
+                    <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#1a7f37] dark:text-[#aff5b4]">+{{ item.additions }}</span>
+                    <span class="shrink-0 font-mono text-xs font-semibold tabular-nums text-[#cf222e] dark:text-[#ff8182]">−{{ item.deletions }}</span>
+                  </div>
+                </template>
+                <template #content="{ item }">
+                  <div class="space-y-3 px-4 pb-2">
+                    <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+                      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 tabular-nums">
+                        <span class="text-muted">{{ item.changes }} changed lines</span>
+                        <span class="font-medium text-[#1a7f37] dark:text-[#aff5b4]">+{{ item.additions }} additions</span>
+                        <span class="font-medium text-[#cf222e] dark:text-[#ff8182]">−{{ item.deletions }} deletions</span>
+                      </div>
+                      <NuxtLink
+                        v-if="item.blobUrl"
+                        :to="item.blobUrl"
+                        target="_blank"
+                        rel="noreferrer"
+                        class="underline underline-offset-4"
+                      >
+                        Open file on GitHub
+                      </NuxtLink>
+                    </div>
+                    <p
+                      v-if="item.patchTruncated"
+                      class="text-xs text-muted"
+                    >
+                      Patch preview is limited to 20,000 characters. Open the file on GitHub to view the full change.
+                    </p>
+                    <pre
+                      v-if="item.patch"
+                      class="max-h-[32rem] overflow-auto whitespace-pre-wrap break-words border border-default bg-elevated py-2 font-mono text-xs leading-5"
+                    ><span
+                      v-for="(line, lineIndex) in item.patch.split('\n')"
+                      :key="lineIndex"
+                      class="block min-h-5 px-3"
+                      :data-diff-kind="diffLineKind(line)"
+                      :class="diffLineClass(line)"
+                    >{{ line || ' ' }}</span></pre>
+                    <p
+                      v-else
+                      class="border border-default bg-elevated px-3 py-2 font-mono text-xs text-muted"
+                    >
+                      GitHub did not include patch text for this file.
+                    </p>
+                  </div>
+                </template>
+              </UAccordion>
+              <div class="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
+                <p class="text-xs text-muted">
+                  Showing {{ history.detail.files.length }} changed files · Page {{ history.detail.filePage }} · Patch text may be unavailable for some files.
+                </p>
+                <UButton
+                  v-if="history.detail.hasNextFiles"
+                  color="neutral"
+                  variant="outline"
+                  :loading="history.detailLoading"
+                  @click="history.loadMoreFiles()"
+                >
+                  Load more files
+                </UButton>
+              </div>
+              <UAlert
+                v-if="history.detail.filesTruncatedAtGitHubLimit"
+                class="mt-4"
+                color="neutral"
+                variant="outline"
+                title="GitHub file listing limit reached"
+                description="GitHub limits commit detail responses to 3,000 changed files. Open the commit on GitHub to inspect the full change set."
+                :actions="[{ label: 'Open commit on GitHub', to: history.detail.htmlUrl, target: '_blank' }]"
+              />
+            </template>
           </div>
-        </div>
-      </UCard>
+        </template>
+      </UModal>
+      <UModal
+        v-model:open="discoverModalOpen"
+        title="Discover repositories"
+        description="Only repositories accessible to the connected PAT. Tracking verifies repository identity and Contents access."
+        fullscreen
+      >
+        <template #body>
+          <UAlert
+            v-if="repos.error"
+            class="mb-4"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-circle-alert"
+            title="Repository request failed"
+            :description="repos.error"
+          />
+          <div class="space-y-6">
+            <div class="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <UInput
+                v-model="search"
+                class="w-full sm:max-w-sm"
+                icon="i-lucide-search"
+                placeholder="Search this page"
+                aria-label="Search repository names on this page"
+              />
+              <USelect
+                v-model="filter"
+                :items="visibilityOptions"
+                class="w-full sm:w-44"
+                aria-label="Filter visibility on this page"
+              />
+              <UButton
+                class="sm:ml-auto"
+                icon="i-lucide-refresh-cw"
+                color="neutral"
+                variant="outline"
+                :loading="repos.loading"
+                :disabled="repos.busyId !== null"
+                @click="refresh(repos.discovery?.page ?? 1)"
+              >
+                Refresh repositories
+              </UButton>
+            </div>
+            <UTable
+              :data="discoveryRows"
+              :columns="columns"
+              :loading="repos.loading"
+              empty="No repositories on this page match your filters."
+              :ui="{ base: 'w-full min-w-[760px]' }"
+            >
+              <template #name-cell="{ row }">
+                <span class="font-medium">{{ row.original.owner }}/{{ row.original.name }}</span>
+                <UBadge
+                  v-if="row.original.archived"
+                  class="ml-2"
+                  color="neutral"
+                  variant="outline"
+                >
+                  Archived
+                </UBadge>
+                <p
+                  v-if="row.original.description"
+                  class="mt-1 max-w-sm truncate text-xs text-muted"
+                >
+                  {{ row.original.description }}
+                </p>
+              </template>
+              <template #private-cell="{ row }">
+                {{ row.original.private ? 'Private' : 'Public' }}
+              </template>
+              <template #defaultBranch-cell="{ row }">
+                {{ row.original.defaultBranch ?? 'Not provided' }}
+              </template>
+              <template #access-cell>
+                Not checked
+              </template>
+              <template #actions-cell="{ row }">
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  :loading="repos.busyId === row.original.id"
+                  :disabled="repos.loading || repos.busyId !== null"
+                  @click="trackRepository(row.original.id)"
+                >
+                  {{ selected.has(row.original.id) ? 'Verify selection' : 'Track repository' }}
+                </UButton>
+              </template>
+            </UTable>
+            <div class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-4">
+              <p class="text-xs text-muted">
+                Page {{ repos.discovery?.page ?? 1 }} · Up to 30 repositories · Search and filters apply to this page.
+              </p>
+              <div class="flex gap-2">
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  :disabled="repos.loading || repos.busyId !== null || !repos.discovery || repos.discovery.page <= 1"
+                  @click="refresh((repos.discovery?.page ?? 1) - 1)"
+                >
+                  Previous
+                </UButton>
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  :disabled="repos.loading || repos.busyId !== null || !repos.discovery?.hasNext"
+                  @click="refresh((repos.discovery?.page ?? 1) + 1)"
+                >
+                  Next
+                </UButton>
+              </div>
+            </div>
+          </div>
+        </template>
+      </UModal>
     </template>
   </div>
 </template>

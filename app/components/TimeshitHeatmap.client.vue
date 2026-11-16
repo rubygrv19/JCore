@@ -4,10 +4,11 @@ import { Scatter } from 'vue-chartjs'
 import { timeshitHeatmapDayLabel, type TimeshitHeatmapDay } from '#shared/utils/timeshit-heatmap'
 
 ChartJS.register(LinearScale, PointElement, ScatterController, Tooltip)
-const props = defineProps<{ days: TimeshitHeatmapDay[], selectedDay: string }>()
+const props = defineProps<{ days: TimeshitHeatmapDay[], selectedDay: string, branchName: string | null }>()
 const emit = defineEmits<{ selectDay: [date: string] }>()
 const colorMode = useColorMode()
 const dark = computed(() => colorMode.value === 'dark')
+const accessibleLabel = computed(() => `${props.branchName ? `Branch ${props.branchName}` : 'All-branch'} daily commit heatmap. Use the daily counts table below for keyboard access and exact counts.`)
 const weeks = computed(() => (props.days.at(-1)?.x ?? 0) + 1)
 const palette = computed(() => dark.value ? ['#171717', '#525252', '#737373', '#a3a3a3', '#f5f5f5'] : ['#fafafa', '#d4d4d4', '#a3a3a3', '#737373', '#171717'])
 const foreground = computed(() => dark.value ? '#f5f5f5' : '#171717')
@@ -76,7 +77,7 @@ const options = computed<ChartOptions<'scatter'>>(() => ({
         class="cursor-pointer"
         :data="data"
         :options="options"
-        aria-label="All-branch daily commit heatmap. Use the daily counts table below for keyboard access and exact counts."
+        :aria-label="accessibleLabel"
       />
     </div>
   </div>

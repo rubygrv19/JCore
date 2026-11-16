@@ -29,6 +29,13 @@ describe('Timeshit bounded upstream reader', () => {
     await expect(activityGithubGet('/user', 'test-token')).rejects.toMatchObject({ data: { code: 'GITHUB_RATE_LIMITED', retryAfterSeconds: 90 } })
   })
 
+  it('identifies a missing exact branch after a direct GitHub lookup', async () => {
+    const fetcher = vi.fn().mockResolvedValue(new Response('{"message":"Branch not found"}', { status: 404 }))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(activityGithubGet('/repos/example/repo/branches/development', 'test-token')).rejects.toMatchObject({ data: { code: 'GITHUB_BRANCH_NOT_FOUND' } })
+    expect(String(fetcher.mock.calls[0]?.[0])).toBe('https://api.github.com/repos/example/repo/branches/development')
+  })
+
   it('posts GraphQL only to the fixed origin and extracts validated data', async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response(JSON.stringify({ data: { viewer: { login: 'rubygrv' } } })))
     vi.stubGlobal('fetch', fetcher)

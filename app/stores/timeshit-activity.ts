@@ -95,8 +95,8 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
       ids: tracked.repositories.map(repo => repo.id).sort((a, b) => a - b) }
   }
 
-  function sameRange(left: TimeshitActivityRange, right: TimeshitActivityRange) {
-    return left.startDate === right.startDate && left.endDate === right.endDate && left.timeZone === right.timeZone
+  function sameScope(left: TimeshitActivityRange, right: TimeshitActivityRange, leftBranch: string | null, rightBranch: string | null) {
+    return left.startDate === right.startDate && left.endDate === right.endDate && left.timeZone === right.timeZone && leftBranch === rightBranch
   }
 
   function matchesScope(result: TimeshitActivitySnapshot, scope: ReturnType<typeof currentScope>) {
@@ -166,7 +166,7 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
     phase.value = 'error'
   }
 
-  async function start(range: TimeshitActivityRange) {
+  async function start(range: TimeshitActivityRange, branchName: string | null = null) {
     if (loading.value || !visible()) return
     if (retryAt.value && retryAt.value > Date.now()) {
       error.value = 'Collection is temporarily limited. Wait before starting another collection.'
@@ -191,10 +191,11 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
     error.value = ''
     retryAt.value = null
     const requestedRange = { ...range }
+    const requestedBranchName = branchName?.trim() || null
     try {
-      const result = await startTimeshitActivity({ expectedGeneration: scope.generation, expectedSelectionRevision: scope.selectionRevision, range: requestedRange })
+      const result = await startTimeshitActivity({ expectedGeneration: scope.generation, expectedSelectionRevision: scope.selectionRevision, range: requestedRange, branchName: requestedBranchName })
       if (request !== revision) return
-      if (!matchesScope(result, scope) || !sameRange(result.range, requestedRange) || result.revision !== 1) throw new Error('Unexpected collection scope.')
+      if (!matchesScope(result, scope) || !sameScope(result.range, requestedRange, result.branchName, requestedBranchName) || result.revision !== 1) throw new Error('Unexpected collection scope.')
       accept(result)
     } catch (cause) {
       if (request === revision) failed(cause)
@@ -222,7 +223,7 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
       const result = await continueTimeshitActivity({ continuation: previous.continuation, expectedRevision: previous.revision })
       if (request !== revision) return
       if (!matchesScope(result, scope) || result.collectionId !== previous.collectionId || result.revision !== previous.revision + 1
-        || !sameRange(result.range, previous.range) || result.startedAt !== previous.startedAt || result.expiresAt !== previous.expiresAt) {
+        || !sameScope(result.range, previous.range, result.branchName, previous.branchName) || result.startedAt !== previous.startedAt || result.expiresAt !== previous.expiresAt) {
         canContinue.value = false
         throw new Error('Unexpected collection revision.')
       }

@@ -11,7 +11,7 @@ JCore is a personal, single-administrator service dashboard built with Nuxt 4 an
 | macOS / Windows | Development UI with labeled VPS fixtures; native live collectors are not implemented |
 | Dashboard | Coming Soon page |
 | Settings | Base URL/mode drafts in Pinia; Timeshit PAT and repository selection persist in private SQLite |
-| Timeshit | Connection/PAT, repository management, branch/commit/file browsing, bounded all-branch activity, daily digest/copy, heatmap and branch preferences. See the [plan](docs/timeshit-implementation-plan.md), scoped contracts below and [verification report](docs/timeshit-verification-report.md) for current evidence and remaining release checks. |
+| Timeshit | Connection/PAT, repository management, branch/commit/file browsing, bounded activity collection (all branches or one branch across tracked repositories), daily digest/copy, heatmap and branch preferences. See the [plan](docs/timeshit-implementation-plan.md), scoped contracts below and [verification report](docs/timeshit-verification-report.md) for current evidence and remaining release checks. |
 | Code Review / Quota Tracker | Coming Soon pages; external integrations are not implemented |
 
 The [Timeshit activity contract](docs/timeshit-activity-contract.md) defines schema/examples, runtime validation, shared author-date/deduplication helpers, bounded collection HTTP handlers and the client/Pinia lifecycle. Visible collection controls, daily digest/copy and heatmap are implemented; current acceptance and remaining release checks are recorded in the [verification report](docs/timeshit-verification-report.md).

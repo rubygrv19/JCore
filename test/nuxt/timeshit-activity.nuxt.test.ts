@@ -120,6 +120,18 @@ describe('Timeshit activity collection state', () => {
     expect(api.continueTimeshitActivity).toHaveBeenCalledTimes(1)
   })
 
+  it('sends the chosen branch scope and requires it to remain stable across continuation', async () => {
+    const store = ready()
+    api.startTimeshitActivity.mockResolvedValueOnce({ ...partial(), branchName: 'development' })
+    api.continueTimeshitActivity.mockResolvedValueOnce({ ...complete(), branchName: 'development' })
+    await store.start(examples.start.range as never, 'development')
+    expect(api.startTimeshitActivity).toHaveBeenCalledWith({ ...examples.start, branchName: 'development' })
+    expect(store.snapshot?.branchName).toBe('development')
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(store.snapshot?.branchName).toBe('development')
+    expect(store.phase).toBe('complete')
+  })
+
   it('pauses future batches but checkpoints a response already in flight', async () => {
     const store = ready()
     const pending = deferred()

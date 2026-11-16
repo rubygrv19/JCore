@@ -108,9 +108,10 @@ These references support the [approved Timeshit plan](timeshit-implementation-pl
 - [Authenticated user](https://docs.github.com/en/rest/users/users#get-the-authenticated-user): connected account identity.
 - [Authenticated repository discovery](https://docs.github.com/en/rest/repos/repos#list-repositories-for-the-authenticated-user): accessible repository set.
 - [Branches](https://docs.github.com/en/rest/branches/branches#list-branches): remote head discovery.
+- [Get a branch](https://docs.github.com/en/rest/branches/branches#get-a-branch): one exact branch lookup without listing other branches.
 - [Commit list](https://docs.github.com/en/rest/commits/commits#list-commits): author filter, branch/head SHA and pagination.
 - [Commit detail](https://docs.github.com/en/rest/commits/commits#get-a-commit): changed files and patch availability.
-- [Contributions reference](https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference): author/committer dates and why JCore's all-branches view differs.
+- [Contributions reference](https://docs.github.com/en/account-and-profile/reference/profile-contributions-reference): author/committer dates and why JCore's activity view differs.
 - [REST troubleshooting](https://docs.github.com/en/rest/using-the-rest-api/troubleshooting-the-rest-api): permission errors and ambiguous private-resource 404s.
 - [Pagination](https://docs.github.com/en/rest/using-the-rest-api/using-pagination-in-the-rest-api), [best practices](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api), [API versions](https://docs.github.com/en/rest/about-the-rest-api/api-versions): bounded collection and upstream compatibility.
 

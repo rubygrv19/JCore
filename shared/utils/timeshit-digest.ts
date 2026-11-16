@@ -18,7 +18,7 @@ export function formatTimeshitDigest(snapshot: TimeshitActivitySnapshot, day: st
   const count = groups.reduce((sum, repo) => sum + repo.commits.length, 0)
   const metadata = [
     `Daily digest: ${day} (Asia/Jakarta)`, `Account: ${snapshot.account.login}`,
-    `Scope: all observed remote branches; ${groups.length} tracked repositories`,
+    `Scope: ${snapshot.branchName ? `branch ${snapshot.branchName}` : 'all observed remote branches'}; ${groups.length} tracked repositories`,
     `Collection range: ${snapshot.range.startDate} to ${snapshot.range.endDate}`,
     `Collected: ${snapshot.startedAt} to ${snapshot.updatedAt}`,
     `Coverage: ${snapshot.status}; ${count} ${snapshot.status === 'complete' ? 'commits' : 'observed commits (total unknown)'}`,

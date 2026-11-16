@@ -44,6 +44,12 @@ export default defineNuxtConfig({
 
   compatibilityDate: '2026-06-30',
 
+  vite: {
+    optimizeDeps: {
+      include: ['ajv', 'ajv-formats', 'ajv/dist/2020.js', 'chart.js', 'vue-chartjs']
+    }
+  },
+
   eslint: {
     config: {
       stylistic: {

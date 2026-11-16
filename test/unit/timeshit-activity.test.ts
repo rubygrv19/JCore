@@ -54,6 +54,14 @@ describe('Timeshit activity contract foundation', () => {
     for (const snapshot of Object.values(examples.snapshots)) expect(parseTimeshitActivitySnapshot(snapshot)).toEqual(snapshot)
   })
 
+  it('validates the shared exact branch scope and records a missing branch as partial', () => {
+    expect(parseTimeshitActivityStart({ ...examples.start, branchName: 'development' }).branchName).toBe('development')
+    expect(() => parseTimeshitActivityStart({ ...examples.start, branchName: '*' })).toThrow()
+    expect(() => parseTimeshitActivityStart({ ...examples.start, branchName: 'feature branch' })).toThrow()
+    expect(parseTimeshitActivitySnapshot(examples.snapshots.branchNotFound).partialReasons).toEqual(['branch-not-found'])
+    expect(() => parseTimeshitActivitySnapshot({ ...examples.snapshots.branchNotFound, branchName: null })).toThrow()
+  })
+
   it('rejects mixed response shapes, duplicate/out-of-range commits and unknown repositories', () => {
     expect(() => parseTimeshitActivityStart(examples.resume)).toThrow()
     expect(() => parseTimeshitActivityContinue(examples.start)).toThrow()

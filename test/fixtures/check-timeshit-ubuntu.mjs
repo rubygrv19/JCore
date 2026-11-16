@@ -98,7 +98,7 @@ try {
   assert.equal(restored.body.repositories[0].access, 'readable')
   stage = 'live-collection'
   const started = Date.now()
-  let collected = await call('/api/timeshit/activity', 'POST', { expectedGeneration: restored.body.generation, expectedSelectionRevision: restored.body.selectionRevision, range: input.range })
+  let collected = await call('/api/timeshit/activity', 'POST', { expectedGeneration: restored.body.generation, expectedSelectionRevision: restored.body.selectionRevision, range: input.range, branchName: null })
   let batches = 1
   while (collected.status === 200 && collected.body.continuation) {
     await delay(Math.max(1000, (collected.body.retryAfterSeconds ?? 0) * 1000))

@@ -14,6 +14,9 @@ export async function activityGithubGet(path: string, token: string, query?: Rec
     const response = await fetch(url, { headers: githubTimeshitHeaders(token), redirect: 'error', signal: AbortSignal.timeout(8000) })
     if (!response.ok) {
       await response.body?.cancel()
+      if (response.status === 404 && /\/branches\/[^/]+$/.test(path)) {
+        throw timeshitError('GITHUB_BRANCH_NOT_FOUND', 404, 'The selected branch does not exist in this repository.')
+      }
       throw normalizeTimeshitGithubError({ response })
     }
     return await readTimeshitGithubBody(response.body)

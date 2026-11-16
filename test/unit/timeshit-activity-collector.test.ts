@@ -6,7 +6,7 @@ import { parseTimeshitActivitySnapshot } from '../../shared/utils/timeshit-activ
 const generation = '11111111-1111-4111-8111-111111111111'
 const revision = '22222222-2222-4222-8222-222222222222'
 const range = { startDate: '2026-10-13', endDate: '2026-10-13', timeZone: 'Asia/Jakarta' as const }
-const input = { expectedGeneration: generation, expectedSelectionRevision: revision, range }
+const input = { expectedGeneration: generation, expectedSelectionRevision: revision, range, branchName: null }
 const nodeId = 'MDQ6VXNlcjE='
 const metadata = { id: 7, owner: { login: 'example' }, name: 'repo', description: null, private: true, archived: false, default_branch: 'main' }
 const sha = (n: number) => n.toString(16).padStart(40, '0')
@@ -36,8 +36,8 @@ function setup() {
     clock += ms
   } }
 }
-async function finish(s: ReturnType<typeof setup>) {
-  let result = await s.collector.start(input, s.read)
+async function finish(s: ReturnType<typeof setup>, startInput = input) {
+  let result = await s.collector.start(startInput, s.read)
   while (result.continuation) result = await s.collector.resume({ continuation: result.continuation, expectedRevision: result.revision }, s.read)
   return result
 }
@@ -139,6 +139,41 @@ describe('Timeshit date-filtered activity collector', () => {
     expect(s.graphql).toHaveBeenCalledTimes(1)
     expect(s.graphql.mock.calls[0]?.[2]).toMatchObject({ sha0: sha(1), sha1: sha(3), after0: null, after1: null })
     expect(JSON.stringify(result)).not.toContain(s.scope.token)
+  })
+
+  it('looks up one exact branch across repositories without listing the other branches', async () => {
+    const s = setup()
+    s.scope.repositories.push({ ...s.scope.repositories[0]!, id: 8, name: 'another-repo' })
+    const selected = { ...branch(42), name: 'feature/work' }
+    s.get.mockImplementation(async (path) => {
+      if (path === '/user') return { id: 1, node_id: nodeId, login: 'renamed-user' }
+      if (path === '/repos/example/repo') return metadata
+      if (path === '/repos/example/another-repo') return { ...metadata, id: 8, name: 'another-repo' }
+      if (path.endsWith('/branches/feature%2Fwork')) return selected
+      throw new Error(`Unexpected GitHub read: ${path}`)
+    })
+    s.graphql.mockImplementation(async (_token, _query, variables) => page([{
+      ...commit(42), url: `https://github.com/example/${String(variables.name)}/commit/${sha(42)}`
+    }]))
+    const result = await finish(s, { ...input, branchName: 'feature/work' })
+    expect(result).toMatchObject({ status: 'complete', branchName: 'feature/work', coverage: [{ branchesDiscovered: 1, branchesCompleted: 1 }, { branchesDiscovered: 1, branchesCompleted: 1 }] })
+    expect(s.get.mock.calls.map(([path]) => path).filter(path => path.endsWith('/branches/feature%2Fwork'))).toHaveLength(2)
+    expect(s.get.mock.calls.some(([path]) => path.endsWith('/branches'))).toBe(false)
+    expect(s.graphql.mock.calls[0]?.[2]).toMatchObject({ sha0: sha(42) })
+  })
+
+  it('marks an absent selected branch as failed coverage instead of complete zero activity', async () => {
+    const s = setup()
+    s.get.mockImplementation(async (path) => {
+      if (path === '/user') return { id: 1, node_id: nodeId, login: 'renamed-user' }
+      if (path === '/repos/example/repo') return metadata
+      if (path === '/repos/example/repo/branches/development') throw timeshitError('GITHUB_BRANCH_NOT_FOUND', 404, 'Missing branch.')
+      throw new Error(`Unexpected GitHub read: ${path}`)
+    })
+    const result = await s.collector.start({ ...input, branchName: 'development' }, s.read)
+    expect(result).toMatchObject({ status: 'partial', branchName: 'development', continuation: null, partialReasons: ['branch-not-found'], items: [], coverage: [{ status: 'failed', failure: 'branch-not-found', branchDiscoveryComplete: true, branchesDiscovered: 0 }] })
+    expect(s.graphql).not.toHaveBeenCalled()
+    expect(parseTimeshitActivitySnapshot(result)).toBe(result)
   })
 
   it('continues GraphQL cursors within the batch budget and replays revisions safely', async () => {

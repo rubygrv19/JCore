@@ -30,11 +30,11 @@ const days: TimeshitHeatmapDay[] = [
   { date: '2026-10-13', x: 0, y: 2, count: null, observedCount: 4, level: 2 }
 ]
 
-function mount() {
+function mount(branchName: string | null = null) {
   const selected = vi.fn()
   const container = document.createElement('div')
   document.body.append(container)
-  const app = createApp(defineComponent({ setup: () => () => h(Heatmap, { days, selectedDay: days[0]!.date, onSelectDay: selected }) }))
+  const app = createApp(defineComponent({ setup: () => () => h(Heatmap, { days, selectedDay: days[0]!.date, branchName, onSelectDay: selected }) }))
   apps.push(app)
   useNuxtApp().runWithContext(() => app.mount(container))
   return { selected, container }
@@ -42,13 +42,14 @@ function mount() {
 
 describe('Timeshit heatmap chart integration', () => {
   it('emits the exact selected author day and ignores clicks outside cells', async () => {
-    const { selected, container } = mount()
+    const { selected, container } = mount('development')
     await nextTick()
     const click = captured.options!.onClick as (event: unknown, elements: Array<{ index: number }>) => void
     click({}, [{ index: 1 }])
     expect(selected).toHaveBeenCalledExactlyOnceWith('2026-10-13')
     click({}, [])
     expect(selected).toHaveBeenCalledTimes(1)
+    expect(container.querySelector('canvas')?.getAttribute('aria-label')).toContain('Branch development')
     expect(container.querySelector('canvas')?.getAttribute('aria-label')).toContain('keyboard access')
   })
   it('updates grayscale fills and opaque tooltip colors when the theme changes', async () => {
