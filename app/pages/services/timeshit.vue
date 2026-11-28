@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { parseDate, type DateValue } from '@internationalized/date'
 import { timeshitHeatmapDays, timeshitHeatmapDayLabel, type TimeshitHeatmapDay } from '#shared/utils/timeshit-heatmap'
-import { timeshitAuthoredDay } from '#shared/utils/timeshit-activity'
+import { formatTimeshitBranchScope, normalizeTimeshitBranchNames, timeshitMonthRange } from '#shared/utils/timeshit-activity'
 import { formatTimeshitDigest, timeshitDigestGroups } from '#shared/utils/timeshit-digest'
 import type { TableColumn } from '@nuxt/ui'
 import type { TimeshitCommits, TimeshitRepository } from '#shared/types/timeshit'
@@ -13,7 +13,8 @@ const history = useTimeshitHistoryStore()
 const activity = useTimeshitActivityStore()
 const startDate = ref('')
 const endDate = ref('')
-const activityBranchName = ref('')
+const activityBranchNames = ref<string[]>([])
+const branchInputRef = useTemplateRef<{ inputRef?: HTMLInputElement }>('branchInputRef')
 const digestDay = ref('')
 const startOpen = ref(false)
 const endOpen = ref(false)
@@ -84,8 +85,16 @@ watch([digestDay, () => activity.snapshot], () => {
   if (range && (digestDay.value < range.startDate || digestDay.value > range.endDate)) digestDay.value = range.endDate
 })
 async function collectActivity() {
+  const pendingBranches = branchInputRef.value?.inputRef?.value ?? ''
+  if (pendingBranches.trim()) {
+    activityBranchNames.value = normalizeTimeshitBranchNames([
+      ...activityBranchNames.value,
+      ...pendingBranches.split(/[,\s]+/)
+    ]).slice(0, 50)
+    if (branchInputRef.value?.inputRef) branchInputRef.value.inputRef.value = ''
+  }
   copyNotice.value = ''
-  await activity.start({ startDate: startDate.value, endDate: endDate.value, timeZone: 'Asia/Jakarta' }, activityBranchName.value)
+  await activity.start({ startDate: startDate.value, endDate: endDate.value, timeZone: 'Asia/Jakarta' }, activityBranchNames.value)
 }
 function preventChangesModalDismiss(event: Event) {
   event.preventDefault()
@@ -171,7 +180,10 @@ async function refresh(page = 1) {
 }
 const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
   onMount: () => {
-    startDate.value = endDate.value = digestDay.value = timeshitAuthoredDay(new Date().toISOString())
+    const monthRange = timeshitMonthRange(new Date().toISOString())
+    startDate.value = monthRange.startDate
+    endDate.value = monthRange.endDate
+    digestDay.value = monthRange.today
   },
   onPreferredBranchLoaded: branch => branchDraft.value = branch
 })
@@ -322,16 +334,28 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
             </UPopover>
           </UFormField>
           <UFormField
-            label="Branch across all repositories"
+            label="Branches across all repositories"
             name="activity-branch"
-            description="Leave blank to scan all branches. Enter one exact name, such as development, to scan that branch in each tracked repository."
-            class="w-full sm:max-w-xs"
+            description="Leave blank to scan all branches. Add one or more exact names, such as main and development, to scan those branches in each tracked repository."
+            class="w-full sm:max-w-sm"
           >
-            <UInput
-              v-model="activityBranchName"
-              placeholder="All branches"
-              :maxlength="255"
+            <UInputTags
+              ref="branchInputRef"
+              v-model="activityBranchNames"
+              :placeholder="activityBranchNames.length ? 'Add branch' : 'All branches'"
+              aria-label="Branches across all repositories"
+              :max="50"
+              :max-length="255"
+              :delimiter="/[,\s]+/"
+              :convert-value="(value: string) => value.trim()"
+              :duplicate="false"
+              add-on-blur
+              add-on-paste
+              add-on-tab
+              color="neutral"
+              variant="outline"
               :disabled="activity.loading"
+              :ui="{ itemDelete: 'cursor-pointer' }"
               autocomplete="off"
             />
           </UFormField>
@@ -362,7 +386,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
           </UButton>
         </form>
         <p class="mt-4 text-sm text-muted">
-          Select at most 366 days. A selected branch skips branch-list pagination and checks only that exact branch in each tracked repository; a missing branch is reported as failed coverage. The date range filters author timestamps locally, so a shorter range does not reduce history pages. Collection runs in sequential, rate-limited batches only while this page is visible and replaces the previous result.
+          Select at most 366 days. Entering one or more branches skips full branch-list pagination and checks only those exact branches in each tracked repository; a missing branch is reported as failed coverage. The date range filters author timestamps locally, so a shorter range does not reduce history pages. Collection runs in sequential, rate-limited batches only while this page is visible and replaces the previous result.
         </p>
         <UAlert
           v-if="activity.error"
@@ -380,7 +404,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
             {{ activity.coverage.complete }} / {{ activity.coverage.total }} repositories complete · {{ activity.coverage.failed }} failed · {{ activity.coverage.branchesCompleted }} / {{ activity.coverage.branchesDiscovered }} discovered branches scanned
           </p>
           <p class="mt-2 text-xs text-muted">
-            {{ activity.snapshot.branchName ? `Branch ${activity.snapshot.branchName}` : 'All observed remote branches' }} · Range {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }} · Asia/Jakarta · Updated {{ formatDate(activity.snapshot.updatedAt) }} · Expires {{ formatDate(activity.snapshot.expiresAt) }}
+            {{ formatTimeshitBranchScope(activity.snapshot.branchNames, true) }} · Range {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }} · Asia/Jakarta · Updated {{ formatDate(activity.snapshot.updatedAt) }} · Expires {{ formatDate(activity.snapshot.expiresAt) }}
           </p>
           <UAlert
             v-if="activity.snapshot.status !== 'complete' || activity.stale"
@@ -418,14 +442,14 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
               Commit activity
             </h2>
             <p class="mt-1 text-sm text-muted">
-              {{ activity.snapshot.branchName ? `Branch ${activity.snapshot.branchName} across tracked repositories` : 'All observed remote branches' }} · Asia/Jakarta · {{ activity.snapshot.range.startDate }} to {{ activity.snapshot.range.endDate }}
+              {{ activity.snapshot?.branchNames.length ? `${formatTimeshitBranchScope(activity.snapshot.branchNames, true)} across tracked repositories` : 'All observed remote branches' }} · Asia/Jakarta · {{ activity.snapshot?.range.startDate }} to {{ activity.snapshot?.range.endDate }}
             </p>
           </div>
           <UBadge
             color="neutral"
             variant="outline"
           >
-            {{ activity.stale ? 'Stale' : activity.snapshot.status === 'complete' ? 'Complete' : 'Partial · observed only' }}
+            {{ activity.stale ? 'Stale' : activity.snapshot?.status === 'complete' ? 'Complete' : 'Partial · observed only' }}
           </UBadge>
         </div>
         <p class="mb-4 text-sm text-muted">
@@ -435,7 +459,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
           <TimeshitHeatmap
             :days="heatmapDays"
             :selected-day="digestDay"
-            :branch-name="activity.snapshot.branchName"
+            :branch-names="activity.snapshot?.branchNames ?? []"
             @select-day="selectActivityDay"
           />
           <template #fallback>
@@ -462,7 +486,7 @@ const { initialize, refreshRepositories } = useTimeshitPageLifecycle({
           </li>
         </ul>
         <p class="mt-4 text-xs text-muted">
-          Fixed intensity scale: 0 · 1 · 2–4 · 5–9 · ≥10 commits. {{ activity.snapshot.status === 'partial' ? 'Shades show observed activity; zero observed does not mean zero total.' : 'Zero means no matching commits in the completed scope.' }}
+          Fixed intensity scale: 0 · 1 · 2–4 · 5–9 · ≥10 commits. {{ activity.snapshot?.status === 'partial' ? 'Shades show observed activity; zero observed does not mean zero total.' : 'Zero means no matching commits in the completed scope.' }}
         </p>
         <div class="mt-6 border-t border-default pt-4">
           <h3 class="mb-3 text-sm font-semibold">

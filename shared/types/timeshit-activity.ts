@@ -26,14 +26,14 @@ export interface TimeshitActivityRepositoryCoverage {
 }
 
 export interface TimeshitActivitySnapshot {
-  schemaVersion: '1.1'
+  schemaVersion: '1.2'
   collectionId: string
   revision: number
   generation: string
   selectionRevision: string
   account: { id: number, login: string }
   range: TimeshitActivityRange
-  branchName: string | null
+  branchNames: string[]
   status: 'partial' | 'complete'
   startedAt: string
   updatedAt: string
@@ -49,7 +49,7 @@ export interface TimeshitActivityStartInput {
   expectedGeneration: string
   expectedSelectionRevision: string
   range: TimeshitActivityRange
-  branchName: string | null
+  branchNames: string[]
 }
 
 export interface TimeshitActivityContinueInput {

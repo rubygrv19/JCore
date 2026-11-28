@@ -28,6 +28,31 @@ export function timeshitAuthoredDay(value: string) {
   return `${part('year')}-${part('month')}-${part('day')}`
 }
 
+/** Returns the inclusive Asia/Jakarta month bounds and current day for an ISO timestamp. */
+export function timeshitMonthRange(value: string) {
+  const today = timeshitAuthoredDay(value)
+  const [yearText, monthText] = today.split('-')
+  const lastDay = new Date(Date.UTC(Number(yearText), Number(monthText), 0)).getUTCDate()
+  return {
+    startDate: `${yearText}-${monthText}-01`,
+    endDate: `${yearText}-${monthText}-${String(lastDay).padStart(2, '0')}`,
+    today
+  }
+}
+
+/** Deduplicates and trims exact branch names for activity collection requests. */
+export function normalizeTimeshitBranchNames(branchNames: readonly string[]) {
+  return Array.from(new Set(branchNames.map(name => name.trim()).filter(Boolean)))
+}
+
+/** Formats the branch scope label for UI and digest metadata. */
+export function formatTimeshitBranchScope(branchNames: readonly string[], capitalize = false) {
+  if (!branchNames.length) return capitalize ? 'All observed remote branches' : 'all observed remote branches'
+  const prefix = branchNames.length === 1 ? 'branch' : 'branches'
+  const labeled = capitalize ? `${prefix[0]!.toUpperCase()}${prefix.slice(1)}` : prefix
+  return `${labeled} ${branchNames.join(', ')}`
+}
+
 export function selectTimeshitActivity(items: TimeshitActivityItem[], range: TimeshitActivityRange) {
   const { from, to } = timeshitActivityWindow(range)
   const seen = new Set<string>()

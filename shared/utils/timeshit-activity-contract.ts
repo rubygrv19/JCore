@@ -43,7 +43,7 @@ export function parseTimeshitActivitySnapshot(value: unknown) {
     if ((repo.status === 'failed') !== (repo.failure !== null)) invalid()
     if (repo.status === 'complete' && (!repo.branchDiscoveryComplete || repo.branchesCompleted !== repo.branchesDiscovered)) invalid()
     if (repo.status === 'pending' && (repo.branchDiscoveryComplete || repo.branchesDiscovered !== 0 || repo.commitsScanned !== 0)) invalid()
-    if (repo.failure === 'branch-not-found' && (snapshot.branchName === null || !repo.branchDiscoveryComplete || repo.branchesDiscovered !== 0 || repo.branchesCompleted !== 0)) invalid()
+    if (repo.failure === 'branch-not-found' && (snapshot.branchNames.length === 0 || !repo.branchDiscoveryComplete || repo.branchesDiscovered >= snapshot.branchNames.length)) invalid()
     if (snapshot.items.filter(item => item.repositoryId === repo.repositoryId).length > repo.commitsScanned) invalid()
     const reason = repo.failure === 'not-verified' || repo.failure === 'restricted'
       ? 'repository-unavailable'

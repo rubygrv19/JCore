@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import examples from '../../docs/timeshit-activity.examples.json'
 import type { TimeshitActivityItem, TimeshitActivityRange } from '../../shared/types/timeshit-activity'
-import { selectTimeshitActivity, timeshitActivityDays, timeshitActivityWindow, timeshitAuthoredDay } from '../../shared/utils/timeshit-activity'
+import { formatTimeshitBranchScope, normalizeTimeshitBranchNames, selectTimeshitActivity, timeshitActivityDays, timeshitActivityWindow, timeshitAuthoredDay, timeshitMonthRange } from '../../shared/utils/timeshit-activity'
 import { parseTimeshitActivityContinue, parseTimeshitActivitySnapshot, parseTimeshitActivityStart } from '../../shared/utils/timeshit-activity-contract'
 
 const range: TimeshitActivityRange = { startDate: '2026-10-12', endDate: '2026-10-12', timeZone: 'Asia/Jakarta' }
@@ -45,6 +45,13 @@ describe('Timeshit authored-date activity foundation', () => {
     expect(timeshitActivityDays([], { ...range, startDate: '2026-12-31', endDate: '2027-01-01' }, true).map(day => day.date))
       .toEqual(['2026-12-31', '2027-01-01'])
   })
+
+  it('computes the full Jakarta calendar month for default activity ranges', () => {
+    expect(timeshitMonthRange('2026-11-27T11:00:00Z')).toEqual({ startDate: '2026-11-01', endDate: '2026-11-30', today: '2026-11-27' })
+    expect(timeshitMonthRange('2026-11-30T17:00:00Z')).toEqual({ startDate: '2026-12-01', endDate: '2026-12-31', today: '2026-12-01' })
+    expect(timeshitMonthRange('2024-02-15T00:00:00+07:00')).toEqual({ startDate: '2024-02-01', endDate: '2024-02-29', today: '2024-02-15' })
+    expect(timeshitMonthRange('2026-02-15T00:00:00+07:00')).toEqual({ startDate: '2026-02-01', endDate: '2026-02-28', today: '2026-02-15' })
+  })
 })
 
 describe('Timeshit activity contract foundation', () => {
@@ -54,12 +61,30 @@ describe('Timeshit activity contract foundation', () => {
     for (const snapshot of Object.values(examples.snapshots)) expect(parseTimeshitActivitySnapshot(snapshot)).toEqual(snapshot)
   })
 
+  it('normalizes and formats branch scopes for single and multiple branches', () => {
+    expect(normalizeTimeshitBranchNames([' main ', '', 'development', 'main'])).toEqual(['main', 'development'])
+    expect(formatTimeshitBranchScope([])).toBe('all observed remote branches')
+    expect(formatTimeshitBranchScope(['development'], true)).toBe('Branch development')
+    expect(formatTimeshitBranchScope(['main', 'development'], true)).toBe('Branches main, development')
+  })
+
   it('validates the shared exact branch scope and records a missing branch as partial', () => {
-    expect(parseTimeshitActivityStart({ ...examples.start, branchName: 'development' }).branchName).toBe('development')
-    expect(() => parseTimeshitActivityStart({ ...examples.start, branchName: '*' })).toThrow()
-    expect(() => parseTimeshitActivityStart({ ...examples.start, branchName: 'feature branch' })).toThrow()
+    expect(parseTimeshitActivityStart({ ...examples.start, branchNames: ['main', 'development'] }).branchNames).toEqual(['main', 'development'])
+    expect(() => parseTimeshitActivityStart({ ...examples.start, branchNames: ['*'] })).toThrow()
+    expect(() => parseTimeshitActivityStart({ ...examples.start, branchNames: ['feature branch'] })).toThrow()
+    expect(() => parseTimeshitActivityStart({ ...examples.start, branchNames: ['main', 'main'] })).toThrow()
     expect(parseTimeshitActivitySnapshot(examples.snapshots.branchNotFound).partialReasons).toEqual(['branch-not-found'])
-    expect(() => parseTimeshitActivitySnapshot({ ...examples.snapshots.branchNotFound, branchName: null })).toThrow()
+    expect(() => parseTimeshitActivitySnapshot({ ...examples.snapshots.branchNotFound, branchNames: [] })).toThrow()
+    const partialMulti = {
+      ...examples.snapshots.branchNotFound,
+      branchNames: ['main', 'development'],
+      coverage: [{ ...examples.snapshots.branchNotFound.coverage[0]!, branchesDiscovered: 1, branchesCompleted: 1, commitsScanned: 1 }]
+    }
+    expect(parseTimeshitActivitySnapshot(partialMulti).coverage[0]?.branchesDiscovered).toBe(1)
+    expect(() => parseTimeshitActivitySnapshot({
+      ...partialMulti,
+      coverage: [{ ...partialMulti.coverage[0]!, branchesDiscovered: 2, branchesCompleted: 2 }]
+    })).toThrow()
   })
 
   it('rejects mixed response shapes, duplicate/out-of-range commits and unknown repositories', () => {

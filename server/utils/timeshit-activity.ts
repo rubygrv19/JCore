@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import type { TimeshitRepository } from '../../shared/types/timeshit'
 import type { TimeshitActivityContinueInput, TimeshitActivityRange, TimeshitActivitySnapshot, TimeshitActivityStartInput } from '../../shared/types/timeshit-activity'
 import { parseTimeshitActivitySnapshot } from '../../shared/utils/timeshit-activity-contract'
-import { selectTimeshitActivity } from '../../shared/utils/timeshit-activity'
+import { normalizeTimeshitBranchNames, selectTimeshitActivity } from '../../shared/utils/timeshit-activity'
 import { activityGithubGet, activityGithubGraphql, parseGithubActivityPage } from './timeshit-activity-github'
 import { parseGithubBranches, parseGithubRepository } from './timeshit-github'
 import { repositoryGithubOperation } from './timeshit-repositories'
@@ -22,6 +22,7 @@ interface RepositoryWork {
   repository: Pick<TimeshitRepository, 'id' | 'owner' | 'name'>
   metadataChecked: boolean
   branchPage: number
+  missingBranch: boolean
   branches: { name: string, headSha: string }[]
   heads: { sha: string, cursor: string | null, complete: boolean }[]
   historyBatchSize: number
@@ -134,28 +135,45 @@ export function createTimeshitActivityCollector(deps: {
               work.metadataChecked = true
             }
             while (!coverage.branchDiscoveryComplete) {
-              const branchPath = current.snapshot.branchName
-                ? `${path}/branches/${encodeURIComponent(current.snapshot.branchName)}`
-                : `${path}/branches`
-              const result = await request(branchPath, current.snapshot.branchName ? undefined : { per_page: 100, page: work.branchPage })
-              if (result.budget) break
-              const branches = current.snapshot.branchName
-                ? parseGithubBranches([result.value])
-                : parseGithubBranches(result.value)
-              if (current.snapshot.branchName && branches[0]?.name !== current.snapshot.branchName) {
-                throw timeshitError('INVALID_UPSTREAM', 502, 'GitHub returned a different branch than requested.')
+              const targetBranches = current.snapshot.branchNames
+              const requestedBranch = targetBranches.length ? targetBranches[work.branchPage - 1] : null
+              let branches: ReturnType<typeof parseGithubBranches> = []
+              let missing = false
+              if (requestedBranch) {
+                try {
+                  const result = await request(`${path}/branches/${encodeURIComponent(requestedBranch)}`)
+                  if (result.budget) break
+                  branches = parseGithubBranches([result.value])
+                  if (branches[0]?.name !== requestedBranch) {
+                    throw timeshitError('INVALID_UPSTREAM', 502, 'GitHub returned a different branch than requested.')
+                  }
+                } catch (error) {
+                  const code = (error as { data?: { code?: string } }).data?.code
+                  if (code === 'GITHUB_BRANCH_NOT_FOUND') {
+                    missing = true
+                    work.missingBranch = true
+                  } else {
+                    throw error
+                  }
+                }
+              } else {
+                const result = await request(`${path}/branches`, { per_page: 100, page: work.branchPage })
+                if (result.budget) break
+                branches = parseGithubBranches(result.value)
               }
-              const newBranches = branches.filter(branch => !work.branches.some(existing => existing.name === branch.name))
-              if (branches.length > 0 && newBranches.length === 0) throw timeshitError('INVALID_UPSTREAM', 502, 'GitHub branch pagination made no progress. Start a new collection.')
-              if (current.snapshot.coverage.reduce((sum, item) => sum + item.branchesDiscovered, 0) + newBranches.length > 2000) {
-                current.capacity = true
-                break
+              if (!missing) {
+                const newBranches = branches.filter(branch => !work.branches.some(existing => existing.name === branch.name))
+                if (!requestedBranch && branches.length > 0 && newBranches.length === 0) throw timeshitError('INVALID_UPSTREAM', 502, 'GitHub branch pagination made no progress. Start a new collection.')
+                if (current.snapshot.coverage.reduce((sum, item) => sum + item.branchesDiscovered, 0) + newBranches.length > 2000) {
+                  current.capacity = true
+                  break
+                }
+                work.branches.push(...newBranches.map(branch => ({ name: branch.name, headSha: branch.headSha.toLowerCase() })))
+                for (const branch of newBranches) if (!work.heads.some(head => head.sha === branch.headSha.toLowerCase())) work.heads.push({ sha: branch.headSha.toLowerCase(), cursor: null, complete: false })
+                coverage.branchesDiscovered = work.branches.length
               }
-              work.branches.push(...newBranches.map(branch => ({ name: branch.name, headSha: branch.headSha.toLowerCase() })))
-              for (const branch of newBranches) if (!work.heads.some(head => head.sha === branch.headSha.toLowerCase())) work.heads.push({ sha: branch.headSha.toLowerCase(), cursor: null, complete: false })
-              coverage.branchesDiscovered = work.branches.length
               work.branchPage++
-              coverage.branchDiscoveryComplete = branches.length < 100
+              coverage.branchDiscoveryComplete = requestedBranch ? work.branchPage > targetBranches.length : branches.length < 100
             }
             if (!coverage.branchDiscoveryComplete || current.capacity) break
             while (work.heads.some(head => !head.complete)) {
@@ -218,8 +236,15 @@ export function createTimeshitActivityCollector(deps: {
               }
               if (current.capacity) break
             }
-            if (work.heads.every(head => head.complete)) coverage.status = 'complete'
-            if (coverage.status !== 'complete' || current.capacity) break
+            if (work.heads.every(head => head.complete)) {
+              if (work.missingBranch) {
+                coverage.status = 'failed'
+                coverage.failure = 'branch-not-found'
+              } else {
+                coverage.status = 'complete'
+              }
+            }
+            if ((coverage.status !== 'complete' && coverage.status !== 'failed') || current.capacity) break
           } catch (error) {
             const code = (error as { data?: { code?: string } }).data?.code
             if (['GITHUB_RESTRICTED', 'GITHUB_BRANCH_NOT_FOUND', 'GITHUB_CONFLICT', 'INVALID_UPSTREAM'].includes(code ?? '')) {
@@ -280,14 +305,14 @@ export function createTimeshitActivityCollector(deps: {
         const startedAt = now()
         const capability = randomBytes(32).toString('hex')
         const range: TimeshitActivityRange = { ...input.range }
-        const branchName = input.branchName?.trim() || null
+        const branchNames = normalizeTimeshitBranchNames(input.branchNames)
         job = {
           capability, identityChecked: false, authorNodeId: null, requests: 0, capacity: false,
-          work: scope.repositories.map(repository => ({ repository: { id: repository.id, owner: repository.owner, name: repository.name }, metadataChecked: false, branchPage: 1, branches: [], heads: [], historyBatchSize: 4 })),
+          work: scope.repositories.map(repository => ({ repository: { id: repository.id, owner: repository.owner, name: repository.name }, metadataChecked: false, branchPage: 1, missingBranch: false, branches: [], heads: [], historyBatchSize: 4 })),
           snapshot: {
-            schemaVersion: '1.1', collectionId: randomUUID(), revision: 0,
+            schemaVersion: '1.2', collectionId: randomUUID(), revision: 0,
             generation: scope.generation, selectionRevision: scope.selectionRevision,
-            account: { id: scope.accountId, login: scope.accountLogin }, range, branchName, status: 'partial',
+            account: { id: scope.accountId, login: scope.accountLogin }, range, branchNames, status: 'partial',
             startedAt: new Date(startedAt).toISOString(), updatedAt: new Date(startedAt).toISOString(), expiresAt: new Date(startedAt + 30 * 60 * 1000).toISOString(),
             continuation: capability, retryAfterSeconds: null, partialReasons: [], items: [],
             coverage: scope.repositories.map(repo => ({ repositoryId: repo.id, owner: repo.owner, name: repo.name, status: repo.access === 'readable' ? 'pending' : 'failed', failure: repo.access === 'readable' ? null : 'not-verified', branchDiscoveryComplete: false, branchesDiscovered: 0, branchesCompleted: 0, commitsScanned: 0 }))

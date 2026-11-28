@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import type { TimeshitActivityRange, TimeshitActivitySnapshot } from '#shared/types/timeshit-activity'
-import { timeshitActivityWindow } from '#shared/utils/timeshit-activity'
+import { normalizeTimeshitBranchNames, timeshitActivityWindow } from '#shared/utils/timeshit-activity'
 import { startTimeshitActivity, continueTimeshitActivity } from '~/utils/timeshit-client'
 import { useTimeshitStore } from './timeshit'
 import { useTimeshitRepositoriesStore } from './timeshit-repositories'
@@ -95,8 +95,12 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
       ids: tracked.repositories.map(repo => repo.id).sort((a, b) => a - b) }
   }
 
-  function sameScope(left: TimeshitActivityRange, right: TimeshitActivityRange, leftBranch: string | null, rightBranch: string | null) {
-    return left.startDate === right.startDate && left.endDate === right.endDate && left.timeZone === right.timeZone && leftBranch === rightBranch
+  function sameScope(left: TimeshitActivityRange, right: TimeshitActivityRange, leftBranches: readonly string[], rightBranches: readonly string[]) {
+    return left.startDate === right.startDate
+      && left.endDate === right.endDate
+      && left.timeZone === right.timeZone
+      && leftBranches.length === rightBranches.length
+      && leftBranches.every((branch, index) => branch === rightBranches[index])
   }
 
   function matchesScope(result: TimeshitActivitySnapshot, scope: ReturnType<typeof currentScope>) {
@@ -166,18 +170,22 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
     phase.value = 'error'
   }
 
-  async function start(range: TimeshitActivityRange, branchName: string | null = null) {
+  async function start(range: TimeshitActivityRange, branchNames: readonly string[] = []) {
     if (loading.value || !visible()) return
     if (retryAt.value && retryAt.value > Date.now()) {
       error.value = 'Collection is temporarily limited. Wait before starting another collection.'
       return
     }
     let scope: ReturnType<typeof currentScope>
+    const requestedBranchNames = normalizeTimeshitBranchNames(branchNames)
     try {
       timeshitActivityWindow(range)
+      if (requestedBranchNames.length > 50 || requestedBranchNames.some(name => name.length > 255 || !/^(?!.*\*)\S+$/.test(name))) {
+        throw new Error('Invalid branch names.')
+      }
       scope = currentScope()
     } catch {
-      error.value = 'Use a valid date range of at most 366 days and track repositories for the current connection.'
+      error.value = 'Use a valid date range of at most 366 days, up to 50 valid branch names without spaces or *, and track repositories for the current connection.'
       return
     }
     const request = ++revision
@@ -191,11 +199,10 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
     error.value = ''
     retryAt.value = null
     const requestedRange = { ...range }
-    const requestedBranchName = branchName?.trim() || null
     try {
-      const result = await startTimeshitActivity({ expectedGeneration: scope.generation, expectedSelectionRevision: scope.selectionRevision, range: requestedRange, branchName: requestedBranchName })
+      const result = await startTimeshitActivity({ expectedGeneration: scope.generation, expectedSelectionRevision: scope.selectionRevision, range: requestedRange, branchNames: requestedBranchNames })
       if (request !== revision) return
-      if (!matchesScope(result, scope) || !sameScope(result.range, requestedRange, result.branchName, requestedBranchName) || result.revision !== 1) throw new Error('Unexpected collection scope.')
+      if (!matchesScope(result, scope) || !sameScope(result.range, requestedRange, result.branchNames, requestedBranchNames) || result.revision !== 1) throw new Error('Unexpected collection scope.')
       accept(result)
     } catch (cause) {
       if (request === revision) failed(cause)
@@ -223,7 +230,7 @@ export const useTimeshitActivityStore = defineStore('timeshit-activity', () => {
       const result = await continueTimeshitActivity({ continuation: previous.continuation, expectedRevision: previous.revision })
       if (request !== revision) return
       if (!matchesScope(result, scope) || result.collectionId !== previous.collectionId || result.revision !== previous.revision + 1
-        || !sameScope(result.range, previous.range, result.branchName, previous.branchName) || result.startedAt !== previous.startedAt || result.expiresAt !== previous.expiresAt) {
+        || !sameScope(result.range, previous.range, result.branchNames, previous.branchNames) || result.startedAt !== previous.startedAt || result.expiresAt !== previous.expiresAt) {
         canContinue.value = false
         throw new Error('Unexpected collection revision.')
       }

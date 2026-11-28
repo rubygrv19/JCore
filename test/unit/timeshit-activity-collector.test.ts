@@ -6,7 +6,7 @@ import { parseTimeshitActivitySnapshot } from '../../shared/utils/timeshit-activ
 const generation = '11111111-1111-4111-8111-111111111111'
 const revision = '22222222-2222-4222-8222-222222222222'
 const range = { startDate: '2026-10-13', endDate: '2026-10-13', timeZone: 'Asia/Jakarta' as const }
-const input = { expectedGeneration: generation, expectedSelectionRevision: revision, range, branchName: null }
+const input = { expectedGeneration: generation, expectedSelectionRevision: revision, range, branchNames: [] as string[] }
 const nodeId = 'MDQ6VXNlcjE='
 const metadata = { id: 7, owner: { login: 'example' }, name: 'repo', description: null, private: true, archived: false, default_branch: 'main' }
 const sha = (n: number) => n.toString(16).padStart(40, '0')
@@ -141,28 +141,32 @@ describe('Timeshit date-filtered activity collector', () => {
     expect(JSON.stringify(result)).not.toContain(s.scope.token)
   })
 
-  it('looks up one exact branch across repositories without listing the other branches', async () => {
+  it('looks up one or more exact branches across repositories without listing other branches', async () => {
     const s = setup()
     s.scope.repositories.push({ ...s.scope.repositories[0]!, id: 8, name: 'another-repo' })
     const selected = { ...branch(42), name: 'feature/work' }
+    const main = { ...branch(43), name: 'main' }
     s.get.mockImplementation(async (path) => {
       if (path === '/user') return { id: 1, node_id: nodeId, login: 'renamed-user' }
       if (path === '/repos/example/repo') return metadata
       if (path === '/repos/example/another-repo') return { ...metadata, id: 8, name: 'another-repo' }
       if (path.endsWith('/branches/feature%2Fwork')) return selected
+      if (path.endsWith('/branches/main')) return main
       throw new Error(`Unexpected GitHub read: ${path}`)
     })
-    s.graphql.mockImplementation(async (_token, _query, variables) => page([{
-      ...commit(42), url: `https://github.com/example/${String(variables.name)}/commit/${sha(42)}`
-    }]))
-    const result = await finish(s, { ...input, branchName: 'feature/work' })
-    expect(result).toMatchObject({ status: 'complete', branchName: 'feature/work', coverage: [{ branchesDiscovered: 1, branchesCompleted: 1 }, { branchesDiscovered: 1, branchesCompleted: 1 }] })
+    s.graphql.mockImplementation(async (_token, _query, variables) => ({ repository: {
+      h0: page([{ ...commit(42), url: `https://github.com/example/${String(variables.name)}/commit/${sha(42)}` }]).repository.h0,
+      h1: page([{ ...commit(43), url: `https://github.com/example/${String(variables.name)}/commit/${sha(43)}` }]).repository.h0
+    } }))
+    const result = await finish(s, { ...input, branchNames: ['feature/work', 'main'] })
+    expect(result).toMatchObject({ status: 'complete', branchNames: ['feature/work', 'main'], coverage: [{ branchesDiscovered: 2, branchesCompleted: 2 }, { branchesDiscovered: 2, branchesCompleted: 2 }] })
     expect(s.get.mock.calls.map(([path]) => path).filter(path => path.endsWith('/branches/feature%2Fwork'))).toHaveLength(2)
+    expect(s.get.mock.calls.map(([path]) => path).filter(path => path.endsWith('/branches/main'))).toHaveLength(2)
     expect(s.get.mock.calls.some(([path]) => path.endsWith('/branches'))).toBe(false)
-    expect(s.graphql.mock.calls[0]?.[2]).toMatchObject({ sha0: sha(42) })
+    expect(s.graphql.mock.calls[0]?.[2]).toMatchObject({ sha0: sha(42), sha1: sha(43) })
   })
 
-  it('marks an absent selected branch as failed coverage instead of complete zero activity', async () => {
+  it('marks an absent selected branch as failed coverage while still scanning found branches', async () => {
     const s = setup()
     s.get.mockImplementation(async (path) => {
       if (path === '/user') return { id: 1, node_id: nodeId, login: 'renamed-user' }
@@ -170,10 +174,42 @@ describe('Timeshit date-filtered activity collector', () => {
       if (path === '/repos/example/repo/branches/development') throw timeshitError('GITHUB_BRANCH_NOT_FOUND', 404, 'Missing branch.')
       throw new Error(`Unexpected GitHub read: ${path}`)
     })
-    const result = await s.collector.start({ ...input, branchName: 'development' }, s.read)
-    expect(result).toMatchObject({ status: 'partial', branchName: 'development', continuation: null, partialReasons: ['branch-not-found'], items: [], coverage: [{ status: 'failed', failure: 'branch-not-found', branchDiscoveryComplete: true, branchesDiscovered: 0 }] })
+    const singleMissing = await s.collector.start({ ...input, branchNames: ['development'] }, s.read)
+    expect(singleMissing).toMatchObject({ status: 'partial', branchNames: ['development'], continuation: null, partialReasons: ['branch-not-found'], items: [], coverage: [{ status: 'failed', failure: 'branch-not-found', branchDiscoveryComplete: true, branchesDiscovered: 0 }] })
     expect(s.graphql).not.toHaveBeenCalled()
-    expect(parseTimeshitActivitySnapshot(result)).toBe(result)
+    expect(parseTimeshitActivitySnapshot(singleMissing)).toBe(singleMissing)
+
+    const m = setup()
+    m.scope.repositories.push({ ...m.scope.repositories[0]!, id: 8, name: 'another-repo' })
+    m.get.mockImplementation(async (path) => {
+      if (path === '/user') return { id: 1, node_id: nodeId, login: 'renamed-user' }
+      if (path === '/repos/example/repo') return metadata
+      if (path === '/repos/example/another-repo') return { ...metadata, id: 8, name: 'another-repo' }
+      if (path === '/repos/example/repo/branches/main') return { ...branch(1), name: 'main' }
+      if (path === '/repos/example/repo/branches/development') throw timeshitError('GITHUB_BRANCH_NOT_FOUND', 404, 'Missing branch.')
+      if (path === '/repos/example/another-repo/branches/main') return { ...branch(2), name: 'main' }
+      if (path === '/repos/example/another-repo/branches/development') return { ...branch(3), name: 'development' }
+      throw new Error(`Unexpected GitHub read: ${path}`)
+    })
+    m.graphql.mockImplementation(async (_token, _query, variables) => ({
+      repository: {
+        h0: page([commit(Number.parseInt(String(variables.sha0), 16))]).repository.h0,
+        ...(variables.sha1 ? { h1: page([commit(Number.parseInt(String(variables.sha1), 16))]).repository.h0 } : {})
+      }
+    }))
+    const mixed = await finish(m, { ...input, branchNames: ['main', 'development'] })
+    expect(mixed).toMatchObject({
+      status: 'partial',
+      branchNames: ['main', 'development'],
+      continuation: null,
+      partialReasons: ['branch-not-found'],
+      coverage: [
+        { repositoryId: 7, status: 'failed', failure: 'branch-not-found', branchDiscoveryComplete: true, branchesDiscovered: 1, branchesCompleted: 1 },
+        { repositoryId: 8, status: 'complete', failure: null, branchDiscoveryComplete: true, branchesDiscovered: 2, branchesCompleted: 2 }
+      ]
+    })
+    expect(mixed.items.map(item => item.commit.sha)).toEqual([sha(1), sha(2), sha(3)])
+    expect(parseTimeshitActivitySnapshot(mixed)).toBe(mixed)
   })
 
   it('continues GraphQL cursors within the batch budget and replays revisions safely', async () => {

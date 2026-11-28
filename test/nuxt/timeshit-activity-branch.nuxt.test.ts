@@ -40,7 +40,7 @@ beforeEach(() => {
       selectionRevision: input.expectedSelectionRevision,
       account: connectionExamples.connected.account,
       range: input.range,
-      branchName: input.branchName,
+      branchNames: input.branchNames,
       startedAt: new Date(now).toISOString(),
       updatedAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 30 * 60 * 1000).toISOString()
@@ -49,24 +49,37 @@ beforeEach(() => {
   api.continueTimeshitActivity.mockReset()
 })
 afterEach(() => {
+  vi.useRealTimers()
   disposePinia(pinia)
   document.body.innerHTML = ''
 })
 
 describe('Timeshit activity branch selection', () => {
-  it('submits one exact branch for every tracked repository and labels the result scope', async () => {
+  it('defaults Start and End dates to the current Jakarta month and submits multiple selected branches', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-27T11:00:00Z'))
     const wrapper = await mountSuspended(TimeshitPage, { attachTo: document.body })
     try {
       await flushPromises()
+      const startButton = wrapper.find('button[aria-label^="Start date:"]')
+      const endButton = wrapper.find('button[aria-label^="End date:"]')
+      expect(startButton.text()).toBe('Nov 1, 2026')
+      expect(endButton.text()).toBe('Nov 30, 2026')
+
       const branchInput = wrapper.find('input[placeholder="All branches"]')
       expect(branchInput.exists()).toBe(true)
-      expect(wrapper.text()).toContain('to scan that branch in each tracked repository')
+      expect(wrapper.text()).toContain('to scan those branches in each tracked repository')
+      await branchInput.setValue('main')
+      await branchInput.trigger('keydown', { key: 'Enter' })
       await branchInput.setValue('development')
       await wrapper.findAll('button').find(button => button.text() === 'Collect activity')!.trigger('click')
       await flushPromises()
 
-      expect(api.startTimeshitActivity).toHaveBeenCalledWith(expect.objectContaining({ branchName: 'development' }))
-      expect(wrapper.text()).toContain('Branch development across tracked repositories')
+      expect(api.startTimeshitActivity).toHaveBeenCalledWith(expect.objectContaining({
+        range: { startDate: '2026-11-01', endDate: '2026-11-30', timeZone: 'Asia/Jakarta' },
+        branchNames: ['main', 'development']
+      }))
+      expect(wrapper.text()).toContain('Branches main, development across tracked repositories')
     } finally {
       wrapper.unmount()
     }

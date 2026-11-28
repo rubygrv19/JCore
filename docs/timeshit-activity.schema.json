@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://jcore.rubygrv.cloud/schemas/timeshit-activity-1.1.json",
+  "$id": "https://jcore.rubygrv.cloud/schemas/timeshit-activity-1.2.json",
   "title": "Timeshit activity contract",
   "oneOf": [
     {
@@ -123,6 +123,17 @@
         }
       }
     },
+    "branchNames": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 50,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 255,
+        "pattern": "^(?!.*\\*)\\S+$"
+      }
+    },
     "start": {
       "type": "object",
       "additionalProperties": false,
@@ -130,7 +141,7 @@
         "expectedGeneration",
         "expectedSelectionRevision",
         "range",
-        "branchName"
+        "branchNames"
       ],
       "properties": {
         "expectedGeneration": {
@@ -144,14 +155,8 @@
         "range": {
           "$ref": "#/$defs/range"
         },
-        "branchName": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxLength": 255,
-          "pattern": "^(?!.*\\*)\\S+$"
+        "branchNames": {
+          "$ref": "#/$defs/branchNames"
         }
       }
     },
@@ -185,7 +190,7 @@
         "selectionRevision",
         "account",
         "range",
-        "branchName",
+        "branchNames",
         "status",
         "startedAt",
         "updatedAt",
@@ -198,7 +203,7 @@
       ],
       "properties": {
         "schemaVersion": {
-          "const": "1.1"
+          "const": "1.2"
         },
         "collectionId": {
           "type": "string",
@@ -238,14 +243,8 @@
         "range": {
           "$ref": "#/$defs/range"
         },
-        "branchName": {
-          "type": [
-            "string",
-            "null"
-          ],
-          "minLength": 1,
-          "maxLength": 255,
-          "pattern": "^(?!.*\\*)\\S+$"
+        "branchNames": {
+          "$ref": "#/$defs/branchNames"
         },
         "status": {
           "enum": [

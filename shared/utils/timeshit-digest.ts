@@ -1,5 +1,5 @@
 import type { TimeshitActivitySnapshot } from '../types/timeshit-activity'
-import { selectTimeshitActivity } from './timeshit-activity'
+import { formatTimeshitBranchScope, selectTimeshitActivity } from './timeshit-activity'
 
 export function timeshitDigestGroups(snapshot: TimeshitActivitySnapshot, day: string) {
   if (day < snapshot.range.startDate || day > snapshot.range.endDate) throw new Error('Choose a day within the collected range.')
@@ -18,7 +18,7 @@ export function formatTimeshitDigest(snapshot: TimeshitActivitySnapshot, day: st
   const count = groups.reduce((sum, repo) => sum + repo.commits.length, 0)
   const metadata = [
     `Daily digest: ${day} (Asia/Jakarta)`, `Account: ${snapshot.account.login}`,
-    `Scope: ${snapshot.branchName ? `branch ${snapshot.branchName}` : 'all observed remote branches'}; ${groups.length} tracked repositories`,
+    `Scope: ${formatTimeshitBranchScope(snapshot.branchNames)}; ${groups.length} tracked repositories`,
     `Collection range: ${snapshot.range.startDate} to ${snapshot.range.endDate}`,
     `Collected: ${snapshot.startedAt} to ${snapshot.updatedAt}`,
     `Coverage: ${snapshot.status}; ${count} ${snapshot.status === 'complete' ? 'commits' : 'observed commits (total unknown)'}`,
